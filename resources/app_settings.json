@@ -5,5 +5,5 @@
     "y": 768
   },
   "vsync": true,
-  "song": "resources/music/metronome_120bpm.wav"
+  "level": "resources/levels/metronome.json"
 }

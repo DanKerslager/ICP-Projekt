@@ -1,0 +1,24 @@
+{
+  "song": "resources/music/metronome_120bpm.wav",
+  "bpm": 120,
+  "offset": 0.0,
+  "notes": [
+    { "beat": 8, "pose": "T" },
+    { "beat": 12, "pose": "Y" },
+    { "beat": 16, "pose": "left up" },
+    { "beat": 20, "pose": "right up" },
+    { "beat": 24, "pose": "T" },
+    { "beat": 28, "pose": "hips" },
+    { "beat": 32, "pose": "disco" },
+    { "beat": 36, "pose": "goalpost" },
+    { "beat": 40, "pose": "Y" },
+    { "beat": 44, "pose": "rest" },
+    { "beat": 48, "pose": "left up" },
+    { "beat": 52, "pose": "right up" },
+    { "beat": 56, "pose": "goalpost" },
+    { "beat": 60, "pose": "disco" },
+    { "beat": 64, "pose": "hips" },
+    { "beat": 68, "pose": "T" },
+    { "beat": 72, "pose": "Y" }
+  ]
+}

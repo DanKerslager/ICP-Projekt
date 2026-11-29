@@ -10,6 +10,7 @@
 #include <opencv2/core.hpp>
 
 #include "audio/Music.h"
+#include "game/Level.h"
 #include "tracking/Pipeline.h"
 
 class App {
@@ -26,7 +27,7 @@ private:
     int window_width = 800;
     int window_height = 600;
     bool vsync_on = true;
-    std::string song_path; // empty = no music
+    std::string level_path; // empty = no level, no music
 
     // runtime state
     GLFWwindow* window = nullptr;
@@ -42,6 +43,7 @@ private:
     GLuint camera_texture = 0;
     GLuint camera_fbo = 0;          // camera_texture attached, read side of the blit
 
+    Level level;
     Music music; // its position is the game clock
 
     void load_config(const std::filesystem::path& path);

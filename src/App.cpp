@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <fstream>
 #include <iostream>
@@ -47,8 +48,10 @@ void App::init(const std::string& video_source)
     init_gl_debug();
     set_vsync(vsync_on);
     pipeline = std::make_unique<Pipeline>(video_source);
-    if (!song_path.empty())
-        music.play(song_path);
+    if (!level_path.empty()) {
+        level = load_level(level_path);
+        music.play(level.song);
+    }
 }
 
 void App::load_config(const std::filesystem::path& path)
@@ -69,8 +72,8 @@ void App::load_config(const std::filesystem::path& path)
         window_height = settings["default_resolution"]["y"].get<int>();
     if (settings["vsync"].is_boolean())
         vsync_on = settings["vsync"].get<bool>();
-    if (settings["song"].is_string())
-        song_path = settings["song"].get<std::string>();
+    if (settings["level"].is_string())
+        level_path = settings["level"].get<std::string>();
 
     if (window_width <= 0 || window_height <= 0)
         throw std::runtime_error(std::format("Invalid window size in config: {}x{}", window_width, window_height));
@@ -225,8 +228,11 @@ void App::update_camera_view()
     cv::flip(view, view, 1);
     cv::putText(view, "pose: " + matched_poses(result.body), cv::Point(10, 30),
         cv::FONT_HERSHEY_SIMPLEX, 0.8, CV_RGB(0, 255, 0), 2);
-    cv::putText(view, std::format("song {:.2f} s", music.position()), cv::Point(10, 60),
-        cv::FONT_HERSHEY_SIMPLEX, 0.8, CV_RGB(0, 255, 0), 2);
+    double time = music.position();
+    auto next = std::ranges::find_if(level.notes, [time](const Note& note) { return note.time >= time; });
+    std::string next_text = next == level.notes.end() ? "-" : std::format("{} in {:.2f} s", next->pose->name, next->time - time);
+    cv::putText(view, std::format("song {:.2f} s  beat {:.0f}  next: {}", time, std::floor(level.beat_at(time)), next_text),
+        cv::Point(10, 60), cv::FONT_HERSHEY_SIMPLEX, 0.8, CV_RGB(0, 255, 0), 2);
 
     if (!camera_texture) { // first frame: now the size is known
         glCreateTextures(GL_TEXTURE_2D, 1, &camera_texture);
