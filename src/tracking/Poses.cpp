@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
 
 #include <opencv2/core.hpp>
 
@@ -71,4 +72,13 @@ float match_pose(const PoseDef& pose, const BodyPose& body, float tolerance)
         score = std::min(score, 1.0f - angle_between(direction, rule.direction) / tolerance);
     }
     return std::max(score, 0.0f);
+}
+
+std::string matched_poses(const BodyPose& body)
+{
+    std::string text;
+    for (const PoseDef& pose : SAMPLE_POSES)
+        if (float score = match_pose(pose, body); score > 0.0f)
+            text += std::format("{} {:.2f}  ", pose.name, score);
+    return text.empty() ? "-" : text;
 }

@@ -1,17 +1,22 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <string>
 
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
+#include <opencv2/core.hpp>
+
+#include "tracking/Pipeline.h"
 
 class App {
 public:
     App() = default;
     ~App();
 
-    void init();   // throws std::runtime_error on failure
+    void init(const std::string& video_source); // empty = camera 0; throws std::runtime_error on failure
     int run();
 
 private:
@@ -28,11 +33,21 @@ private:
     double cursor_x = 0.0;
     double cursor_y = 0.0;
 
+    // camera view: tracking results drawn by OpenCV, uploaded to a texture, blitted to the window
+    std::unique_ptr<Pipeline> pipeline;
+    std::uint64_t shown_result = 0; // id of the result in the texture
+    cv::Mat view;                   // camera image with overlay, mirrored
+    GLuint camera_texture = 0;
+    GLuint camera_fbo = 0;          // camera_texture attached, read side of the blit
+
     void load_config(const std::filesystem::path& path);
     void init_glfw();
     void init_glew();
     void init_gl_debug();
     void print_gl_info();
+
+    void update_camera_view(); // upload the newest tracking result, if there is one
+    void draw_camera_view();
 
     void set_vsync(bool on);
     void update_title();

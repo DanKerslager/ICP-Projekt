@@ -47,16 +47,6 @@ namespace {
         }
     }
 
-    // matched poses with scores, e.g. "T 0.82  Y 0.10"
-    std::string matched_poses(const BodyPose& body)
-    {
-        std::string text;
-        for (const PoseDef& pose : SAMPLE_POSES)
-            if (float score = match_pose(pose, body); score > 0.0f)
-                text += std::format("{} {:.2f}  ", pose.name, score);
-        return text.empty() ? "-" : text;
-    }
-
     void draw_overlay(cv::Mat& view, const TrackingResult& result, double age_ms,
         double camera_fps, double pipeline_fps, double view_fps)
     {

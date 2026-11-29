@@ -36,3 +36,6 @@ extern const std::vector<PoseDef> SAMPLE_POSES;
 // 0 = not matched, otherwise how well (1 = every limb exactly in its direction).
 // tolerance: how many degrees a limb may be off.
 float match_pose(const PoseDef& pose, const BodyPose& body, float tolerance = 40.0f);
+
+// matched sample poses with scores for debug display, e.g. "T 0.82  Y 0.10", or "-"
+std::string matched_poses(const BodyPose& body);

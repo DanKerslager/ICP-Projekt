@@ -1,12 +1,16 @@
+#include <algorithm>
 #include <format>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
 
 #include <nlohmann/json.hpp>
+#include <opencv2/imgproc.hpp>
 
 #include "App.h"
 #include "gl_err_callback.h"
+#include "tracking/Draw.h"
+#include "tracking/Poses.h"
 
 namespace {
     constexpr int GL_REQUIRED_MAJOR = 4;
@@ -22,6 +26,11 @@ namespace {
 
 App::~App()
 {
+    // GL objects exist only when GL was initialized; delete them while the context is alive
+    if (camera_texture) {
+        glDeleteFramebuffers(1, &camera_fbo);
+        glDeleteTextures(1, &camera_texture);
+    }
     if (window)
         glfwDestroyWindow(window);
     if (glfw_initialized)
@@ -29,7 +38,7 @@ App::~App()
     std::cout << "Bye!\n";
 }
 
-void App::init()
+void App::init(const std::string& video_source)
 {
     load_config("resources/app_settings.json");
     init_glfw();
@@ -37,6 +46,7 @@ void App::init()
     print_gl_info();
     init_gl_debug();
     set_vsync(vsync_on);
+    pipeline = std::make_unique<Pipeline>(video_source);
 }
 
 void App::load_config(const std::filesystem::path& path)
@@ -177,7 +187,8 @@ int App::run()
     while (!glfwWindowShouldClose(window)) {
         glClear(GL_COLOR_BUFFER_BIT);
 
-        // ... draw calls ...
+        update_camera_view();
+        draw_camera_view();
 
         glfwSwapBuffers(window);
         glfwPollEvents();
@@ -193,6 +204,51 @@ int App::run()
         }
     }
     return EXIT_SUCCESS;
+}
+
+void App::update_camera_view()
+{
+    TrackingResult result = pipeline->latest_result();
+    if (!result.frame || result.id == shown_result)
+        return;
+    shown_result = result.id;
+
+    // mirrored, so the player sees themselves as in a mirror; text after the flip stays readable
+    result.frame->image.copyTo(view);
+    draw_body(view, result.body);
+    for (const HandPose& hand : result.hands)
+        draw_hand(view, hand);
+    cv::flip(view, view, 1);
+    cv::putText(view, "pose: " + matched_poses(result.body), cv::Point(10, 30),
+        cv::FONT_HERSHEY_SIMPLEX, 0.8, CV_RGB(0, 255, 0), 2);
+
+    if (!camera_texture) { // first frame: now the size is known
+        glCreateTextures(GL_TEXTURE_2D, 1, &camera_texture);
+        glTextureStorage2D(camera_texture, 1, GL_RGBA8, view.cols, view.rows);
+        glCreateFramebuffers(1, &camera_fbo);
+        glNamedFramebufferTexture(camera_fbo, GL_COLOR_ATTACHMENT0, camera_texture, 0);
+    }
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1); // BGR rows are not padded to 4 bytes
+    glTextureSubImage2D(camera_texture, 0, 0, 0, view.cols, view.rows, GL_BGR, GL_UNSIGNED_BYTE, view.data);
+}
+
+void App::draw_camera_view()
+{
+    if (!camera_texture)
+        return;
+
+    // fit into the window, keep aspect ratio, center
+    int fb_width = 0, fb_height = 0;
+    glfwGetFramebufferSize(window, &fb_width, &fb_height);
+    float scale = std::min(float(fb_width) / view.cols, float(fb_height) / view.rows);
+    int w = int(view.cols * scale);
+    int h = int(view.rows * scale);
+    int x = (fb_width - w) / 2;
+    int y = (fb_height - h) / 2;
+
+    // image row 0 is the top, GL row 0 is the bottom: swapped destination y flips it upright
+    glBlitNamedFramebuffer(camera_fbo, 0, 0, 0, view.cols, view.rows, x, y + h, x + w, y,
+        GL_COLOR_BUFFER_BIT, GL_LINEAR);
 }
 
 //
