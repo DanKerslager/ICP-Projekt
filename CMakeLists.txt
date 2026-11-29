@@ -13,6 +13,7 @@ find_package(GLEW                 REQUIRED)
 find_package(glfw3         CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
+find_path(MINIAUDIO_INCLUDE_DIRS "miniaudio.h") # header-only
 
 if(WIN32)
     find_package(OpenCV CONFIG REQUIRED PATHS "C:/OpenCV/build")
@@ -49,4 +50,5 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 target_include_directories(${PROJECT_NAME} PRIVATE
     ${PROJECT_SOURCE_DIR}/src
     ${OpenCV_INCLUDE_DIRS}
+    ${MINIAUDIO_INCLUDE_DIRS}
 )

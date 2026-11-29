@@ -9,6 +9,7 @@
 #include <GLFW/glfw3.h>
 #include <opencv2/core.hpp>
 
+#include "audio/Music.h"
 #include "tracking/Pipeline.h"
 
 class App {
@@ -25,6 +26,7 @@ private:
     int window_width = 800;
     int window_height = 600;
     bool vsync_on = true;
+    std::string song_path; // empty = no music
 
     // runtime state
     GLFWwindow* window = nullptr;
@@ -39,6 +41,8 @@ private:
     cv::Mat view;                   // camera image with overlay, mirrored
     GLuint camera_texture = 0;
     GLuint camera_fbo = 0;          // camera_texture attached, read side of the blit
+
+    Music music; // its position is the game clock
 
     void load_config(const std::filesystem::path& path);
     void init_glfw();

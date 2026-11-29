@@ -47,6 +47,8 @@ void App::init(const std::string& video_source)
     init_gl_debug();
     set_vsync(vsync_on);
     pipeline = std::make_unique<Pipeline>(video_source);
+    if (!song_path.empty())
+        music.play(song_path);
 }
 
 void App::load_config(const std::filesystem::path& path)
@@ -67,6 +69,8 @@ void App::load_config(const std::filesystem::path& path)
         window_height = settings["default_resolution"]["y"].get<int>();
     if (settings["vsync"].is_boolean())
         vsync_on = settings["vsync"].get<bool>();
+    if (settings["song"].is_string())
+        song_path = settings["song"].get<std::string>();
 
     if (window_width <= 0 || window_height <= 0)
         throw std::runtime_error(std::format("Invalid window size in config: {}x{}", window_width, window_height));
@@ -220,6 +224,8 @@ void App::update_camera_view()
         draw_hand(view, hand);
     cv::flip(view, view, 1);
     cv::putText(view, "pose: " + matched_poses(result.body), cv::Point(10, 30),
+        cv::FONT_HERSHEY_SIMPLEX, 0.8, CV_RGB(0, 255, 0), 2);
+    cv::putText(view, std::format("song {:.2f} s", music.position()), cv::Point(10, 60),
         cv::FONT_HERSHEY_SIMPLEX, 0.8, CV_RGB(0, 255, 0), 2);
 
     if (!camera_texture) { // first frame: now the size is known

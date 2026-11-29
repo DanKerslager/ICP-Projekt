@@ -4,5 +4,6 @@
     "x": 1024,
     "y": 768
   },
-  "vsync": true
+  "vsync": true,
+  "song": "resources/music/metronome_120bpm.wav"
 }
