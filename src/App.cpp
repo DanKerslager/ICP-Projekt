@@ -1,16 +1,13 @@
-#include <algorithm>
 #include <format>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
 
 #include <nlohmann/json.hpp>
-#include <opencv2/imgproc.hpp>
 
 #include "App.h"
 #include "gl_err_callback.h"
-#include "tracking/Draw.h"
-#include "tracking/Poses.h"
+#include "view/GameView.h"
 
 namespace {
     constexpr int GL_REQUIRED_MAJOR = 4;
@@ -26,11 +23,9 @@ namespace {
 
 App::~App()
 {
-    // GL objects exist only when GL was initialized; delete them while the context is alive
-    if (camera_texture) {
-        glDeleteFramebuffers(1, &camera_fbo);
-        glDeleteTextures(1, &camera_texture);
-    }
+    // while the GL context is alive
+    camera.reset();
+    gui.reset();
     if (window)
         glfwDestroyWindow(window);
     if (glfw_initialized)
@@ -46,7 +41,8 @@ void App::init(const std::string& video_source)
     print_gl_info();
     init_gl_debug();
     set_vsync(vsync_on);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1); // camera BGR rows are not padded to 4 bytes
+    gui.emplace(window); // after our GLFW callbacks: it chains to them
+    camera.emplace();
     pipeline = std::make_unique<Pipeline>(video_source);
     if (!level_path.empty()) {
         game.emplace(load_level(level_path));
@@ -195,7 +191,7 @@ int App::run()
         glClear(GL_COLOR_BUFFER_BIT);
 
         update_tracking();
-        draw_camera_view();
+        draw();
 
         glfwSwapBuffers(window);
         glfwPollEvents();
@@ -222,55 +218,26 @@ void App::start_level()
 void App::update_tracking()
 {
     TrackingResult result = pipeline->latest_result();
-    if (!result.frame || result.id == shown_result)
+    if (!result.frame || result.id == last_result)
         return;
-    shown_result = result.id;
+    last_result = result.id;
+    player = result.body;
 
     // judged at the song time of the frame capture: the music went on while tracking worked
     if (game)
         game->add_pose(result.body, music.position_at(result.frame->time));
-    upload_camera_view(result);
+    camera->update(result);
 }
 
-void App::upload_camera_view(const TrackingResult& result)
+void App::draw()
 {
-    // mirrored, so the player sees themselves as in a mirror; text after the flip stays readable
-    result.frame->image.copyTo(view);
-    draw_poses(view, result);
-    cv::flip(view, view, 1);
-    cv::putText(view, "pose: " + matched_poses(result.body), cv::Point(10, 30),
-        cv::FONT_HERSHEY_SIMPLEX, 0.8, CV_RGB(0, 255, 0), 2);
-    cv::putText(view, "arms: " + arm_directions(result.body), cv::Point(10, 120),
-        cv::FONT_HERSHEY_SIMPLEX, 0.8, CV_RGB(0, 255, 0), 2);
+    gui->begin_frame();
+    camera->draw();
     if (game)
-        game->draw_text(view, music.position());
-
-    if (!camera_texture) { // first frame: now the size is known
-        glCreateTextures(GL_TEXTURE_2D, 1, &camera_texture);
-        glTextureStorage2D(camera_texture, 1, GL_RGBA8, view.cols, view.rows);
-        glCreateFramebuffers(1, &camera_fbo);
-        glNamedFramebufferTexture(camera_fbo, GL_COLOR_ATTACHMENT0, camera_texture, 0);
-    }
-    glTextureSubImage2D(camera_texture, 0, 0, 0, view.cols, view.rows, GL_BGR, GL_UNSIGNED_BYTE, view.data);
-}
-
-void App::draw_camera_view()
-{
-    if (!camera_texture)
-        return;
-
-    // fit into the window, keep aspect ratio, center
-    int fb_width = 0, fb_height = 0;
-    glfwGetFramebufferSize(window, &fb_width, &fb_height);
-    float scale = std::min(float(fb_width) / view.cols, float(fb_height) / view.rows);
-    int w = int(view.cols * scale);
-    int h = int(view.rows * scale);
-    int x = (fb_width - w) / 2;
-    int y = (fb_height - h) / 2;
-
-    // image row 0 is the top, GL row 0 is the bottom: swapped destination y flips it upright
-    glBlitNamedFramebuffer(camera_fbo, 0, 0, 0, view.cols, view.rows, x, y + h, x + w, y,
-        GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        draw_game(*game, player, music.position());
+    if (show_debug)
+        draw_debug(player, music.position());
+    gui->end_frame();
 }
 
 //
@@ -297,6 +264,11 @@ void App::key_callback(GLFWwindow* window, int key, int /*scancode*/, int action
         App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
         if (app->game)
             app->start_level();
+        break;
+    }
+    case GLFW_KEY_D: {
+        App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
+        app->show_debug = !app->show_debug;
         break;
     }
     case GLFW_KEY_V: {

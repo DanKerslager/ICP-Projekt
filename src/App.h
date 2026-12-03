@@ -8,11 +8,12 @@
 
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
-#include <opencv2/core.hpp>
 
 #include "audio/Music.h"
 #include "game/Game.h"
 #include "tracking/Pipeline.h"
+#include "view/CameraPreview.h"
+#include "view/Gui.h"
 
 class App {
 public:
@@ -37,12 +38,14 @@ private:
     double cursor_x = 0.0;
     double cursor_y = 0.0;
 
-    // camera view: tracking results drawn by OpenCV, uploaded to a texture, blitted to the window
+    // need the GL context: created in init, destroyed first in ~App
+    std::optional<Gui> gui;
+    std::optional<CameraPreview> camera;
+    bool show_debug = false; // [D]
+
     std::unique_ptr<Pipeline> pipeline;
-    std::uint64_t shown_result = 0; // id of the result in the texture
-    cv::Mat view;                   // camera image with overlay, mirrored
-    GLuint camera_texture = 0;
-    GLuint camera_fbo = 0;          // camera_texture attached, read side of the blit
+    std::uint64_t last_result = 0; // id of the newest tracking result used
+    BodyPose player;               // from that result
 
     std::optional<Game> game; // empty = no level
     Music music;              // its position is the game clock
@@ -54,9 +57,8 @@ private:
     void print_gl_info();
 
     void start_level();     // (re)starts the song and the scoring
-    void update_tracking(); // newest tracking result, if there is one: scoring + camera texture
-    void upload_camera_view(const TrackingResult& result);
-    void draw_camera_view();
+    void update_tracking(); // newest tracking result, if there is one: scoring + camera preview
+    void draw();
 
     void set_vsync(bool on);
     void update_title();
