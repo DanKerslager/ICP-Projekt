@@ -50,9 +50,7 @@ namespace {
     void draw_overlay(cv::Mat& view, const TrackingResult& result, double age_ms,
         double camera_fps, double pipeline_fps, double view_fps)
     {
-        draw_body(view, result.body);
-        for (const HandPose& hand : result.hands)
-            draw_hand(view, hand);
+        draw_poses(view, result);
 
         int y = 0;
         auto text = [&](const std::string& line) {

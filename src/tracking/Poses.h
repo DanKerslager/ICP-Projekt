@@ -37,5 +37,9 @@ extern const std::vector<PoseDef> SAMPLE_POSES;
 // tolerance: how many degrees a limb may be off.
 float match_pose(const PoseDef& pose, const BodyPose& body, float tolerance = 40.0f);
 
-// matched sample poses with scores for debug display, e.g. "T 0.82  Y 0.10", or "-"
-std::string matched_poses(const BodyPose& body);
+// degrees, 0 = out, 90 = up (see dir); -1 when an end point is not visible
+float limb_direction(const BodyPose& body, Limb limb);
+
+// debug display
+std::string matched_poses(const BodyPose& body);  // matched sample poses with scores, e.g. "T 0.82  Y 0.10", or "-"
+std::string arm_directions(const BodyPose& body); // e.g. "L 85 92  R 270 --": upper arm, forearm; -- = not visible

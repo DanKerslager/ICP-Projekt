@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <memory>
 #include <string>
 
@@ -16,7 +17,8 @@ public:
 
     void play(const std::string& path); // replaces the previous song; throws when the file can not be loaded
     double position() const;            // seconds from the song start, 0 when no song
-    bool finished() const;              // song played to the end
+    // song time at a recent moment, e.g. when a camera frame was captured
+    double position_at(std::chrono::steady_clock::time_point moment) const;
 
 private:
     std::unique_ptr<ma_engine> engine;

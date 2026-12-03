@@ -33,3 +33,10 @@ void draw_hand(cv::Mat& img, const HandPose& hand)
     for (const cv::Point2f& p : hand.points)
         cv::circle(img, p, 2, CV_RGB(255, 255, 0), cv::FILLED);
 }
+
+void draw_poses(cv::Mat& img, const TrackingResult& result)
+{
+    draw_body(img, result.body);
+    for (const HandPose& hand : result.hands)
+        draw_hand(img, hand);
+}

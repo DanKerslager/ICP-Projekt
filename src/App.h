@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include <GL/glew.h>
@@ -10,7 +11,7 @@
 #include <opencv2/core.hpp>
 
 #include "audio/Music.h"
-#include "game/Level.h"
+#include "game/Game.h"
 #include "tracking/Pipeline.h"
 
 class App {
@@ -43,8 +44,8 @@ private:
     GLuint camera_texture = 0;
     GLuint camera_fbo = 0;          // camera_texture attached, read side of the blit
 
-    Level level;
-    Music music; // its position is the game clock
+    std::optional<Game> game; // empty = no level
+    Music music;              // its position is the game clock
 
     void load_config(const std::filesystem::path& path);
     void init_glfw();
@@ -52,7 +53,9 @@ private:
     void init_gl_debug();
     void print_gl_info();
 
-    void update_camera_view(); // upload the newest tracking result, if there is one
+    void start_level();     // (re)starts the song and the scoring
+    void update_tracking(); // newest tracking result, if there is one: scoring + camera texture
+    void upload_camera_view(const TrackingResult& result);
     void draw_camera_view();
 
     void set_vsync(bool on);

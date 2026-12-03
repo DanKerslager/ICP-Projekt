@@ -25,6 +25,7 @@ struct Level {
     std::vector<Note> notes; // sorted by time
 
     double beat_at(double time) const { return (time - offset) * bpm / 60.0; }
+    double time_at(double beat) const { return offset + beat * 60.0 / bpm; }
 };
 
 // throws on missing file, missing field, or unknown pose name

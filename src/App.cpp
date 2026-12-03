@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <cmath>
 #include <format>
 #include <fstream>
 #include <iostream>
@@ -47,10 +46,11 @@ void App::init(const std::string& video_source)
     print_gl_info();
     init_gl_debug();
     set_vsync(vsync_on);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1); // camera BGR rows are not padded to 4 bytes
     pipeline = std::make_unique<Pipeline>(video_source);
     if (!level_path.empty()) {
-        level = load_level(level_path);
-        music.play(level.song);
+        game.emplace(load_level(level_path));
+        start_level();
     }
 }
 
@@ -194,7 +194,7 @@ int App::run()
     while (!glfwWindowShouldClose(window)) {
         glClear(GL_COLOR_BUFFER_BIT);
 
-        update_camera_view();
+        update_tracking();
         draw_camera_view();
 
         glfwSwapBuffers(window);
@@ -213,26 +213,37 @@ int App::run()
     return EXIT_SUCCESS;
 }
 
-void App::update_camera_view()
+void App::start_level()
+{
+    game->restart();
+    music.play(game->song());
+}
+
+void App::update_tracking()
 {
     TrackingResult result = pipeline->latest_result();
     if (!result.frame || result.id == shown_result)
         return;
     shown_result = result.id;
 
+    // judged at the song time of the frame capture: the music went on while tracking worked
+    if (game)
+        game->add_pose(result.body, music.position_at(result.frame->time));
+    upload_camera_view(result);
+}
+
+void App::upload_camera_view(const TrackingResult& result)
+{
     // mirrored, so the player sees themselves as in a mirror; text after the flip stays readable
     result.frame->image.copyTo(view);
-    draw_body(view, result.body);
-    for (const HandPose& hand : result.hands)
-        draw_hand(view, hand);
+    draw_poses(view, result);
     cv::flip(view, view, 1);
     cv::putText(view, "pose: " + matched_poses(result.body), cv::Point(10, 30),
         cv::FONT_HERSHEY_SIMPLEX, 0.8, CV_RGB(0, 255, 0), 2);
-    double time = music.position();
-    auto next = std::ranges::find_if(level.notes, [time](const Note& note) { return note.time >= time; });
-    std::string next_text = next == level.notes.end() ? "-" : std::format("{} in {:.2f} s", next->pose->name, next->time - time);
-    cv::putText(view, std::format("song {:.2f} s  beat {:.0f}  next: {}", time, std::floor(level.beat_at(time)), next_text),
-        cv::Point(10, 60), cv::FONT_HERSHEY_SIMPLEX, 0.8, CV_RGB(0, 255, 0), 2);
+    cv::putText(view, "arms: " + arm_directions(result.body), cv::Point(10, 120),
+        cv::FONT_HERSHEY_SIMPLEX, 0.8, CV_RGB(0, 255, 0), 2);
+    if (game)
+        game->draw_text(view, music.position());
 
     if (!camera_texture) { // first frame: now the size is known
         glCreateTextures(GL_TEXTURE_2D, 1, &camera_texture);
@@ -240,7 +251,6 @@ void App::update_camera_view()
         glCreateFramebuffers(1, &camera_fbo);
         glNamedFramebufferTexture(camera_fbo, GL_COLOR_ATTACHMENT0, camera_texture, 0);
     }
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1); // BGR rows are not padded to 4 bytes
     glTextureSubImage2D(camera_texture, 0, 0, 0, view.cols, view.rows, GL_BGR, GL_UNSIGNED_BYTE, view.data);
 }
 
@@ -283,6 +293,12 @@ void App::key_callback(GLFWwindow* window, int key, int /*scancode*/, int action
     case GLFW_KEY_ESCAPE:
         glfwSetWindowShouldClose(window, GLFW_TRUE);
         break;
+    case GLFW_KEY_R: {
+        App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
+        if (app->game)
+            app->start_level();
+        break;
+    }
     case GLFW_KEY_V: {
         App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
         app->set_vsync(!app->vsync_on);

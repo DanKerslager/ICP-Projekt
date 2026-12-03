@@ -20,16 +20,15 @@ Music::~Music()
 
 void Music::play(const std::string& path)
 {
-    if (sound) {
+    if (sound)
         ma_sound_uninit(sound.get());
-        sound.reset();
-    }
 
     // streamed: a long song is decoded while playing, not loaded into memory first
-    auto new_sound = std::make_unique<ma_sound>();
-    if (ma_sound_init_from_file(engine.get(), path.c_str(), MA_SOUND_FLAG_STREAM, nullptr, nullptr, new_sound.get()) != MA_SUCCESS)
+    sound = std::make_unique<ma_sound>();
+    if (ma_sound_init_from_file(engine.get(), path.c_str(), MA_SOUND_FLAG_STREAM, nullptr, nullptr, sound.get()) != MA_SUCCESS) {
+        sound.reset();
         throw std::runtime_error("Can not load song: " + path);
-    sound = std::move(new_sound);
+    }
     ma_sound_start(sound.get());
 }
 
@@ -41,7 +40,7 @@ double Music::position() const
     return seconds;
 }
 
-bool Music::finished() const
+double Music::position_at(std::chrono::steady_clock::time_point moment) const
 {
-    return sound && ma_sound_at_end(sound.get());
+    return position() - std::chrono::duration<double>(std::chrono::steady_clock::now() - moment).count();
 }

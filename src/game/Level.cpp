@@ -24,7 +24,7 @@ Level load_level(const std::filesystem::path& path)
         if (pose == SAMPLE_POSES.end())
             throw std::runtime_error("Unknown pose '" + name + "' in level " + path.generic_string());
         double beat = note.at("beat").get<double>();
-        level.notes.push_back({ level.offset + beat * 60.0 / level.bpm, &*pose });
+        level.notes.push_back({ level.time_at(beat), &*pose });
     }
     std::ranges::sort(level.notes, {}, &Note::time);
     return level;
