@@ -78,6 +78,12 @@ On notebooks with two GPUs, `src/gpu_select.cpp` asks the NVIDIA/AMD driver to u
 Every key is optional — missing keys or a missing file fall back to defaults (`ICP`, 800×600, VSync on).
 Malformed JSON or a non-positive window size aborts with an error.
 
+## Shaders
+
+Vertex and fragment shaders are loaded from `resources/shaders/` at startup.
+`src/ShaderProgram` reads, compiles, and links shader files, reports compilation
+or link errors, and provides cached uniform-location setters.
+
 ## Troubleshooting
 
 - `Could not find a package configuration file provided by "OpenCV"` — OpenCV not at `C:/OpenCV/build`, see step 3.

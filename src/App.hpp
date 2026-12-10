@@ -15,6 +15,7 @@
 
 #include "assets.hpp"
 #include "Model.hpp"
+#include "ShaderProgram.hpp"
 
 class App {
 public:
@@ -67,6 +68,6 @@ private:
     static void scroll_callback(GLFWwindow* window, double xoffset, double yoffset);
 
     //loading assets
-    GLuint shader_prog_ID{0};
+    std::unique_ptr<ShaderProgram> shader_program;
     std::unique_ptr<Model> model;
 };

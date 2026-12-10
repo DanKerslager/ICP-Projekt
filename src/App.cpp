@@ -23,7 +23,7 @@ namespace {
 App::~App()
 {
     model.reset();
-    glDeleteProgram(shader_prog_ID);
+    shader_program.reset();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();
@@ -116,43 +116,9 @@ void App::init_glew()
 }
 
 void App::init_assets(){
-    const char* vertex_shader =
-        "#version 460 core\n"
-        "layout (location = 0) in vec3 attribute_Position;"
-        "layout (location = 1) in vec3 attribute_Normal;"
-        "layout (location = 2) in vec2 attribute_TexCoords;"
-        "void main() {"
-        "  gl_Position = vec4(attribute_Position, 1.0);"
-        "}";
-
-    const char* fragment_shader =
-        "#version 460 core\n"
-        "uniform vec4 uniform_Color;"
-        "out vec4 FragColor;"
-        "void main() {"
-        "  FragColor = uniform_Color;"
-        "}";
-    
-    GLuint vs = glCreateShader(GL_VERTEX_SHADER);
-    glShaderSource(vs, 1, &vertex_shader, NULL);
-    glCompileShader(vs);
-    
-    GLuint fs = glCreateShader(GL_FRAGMENT_SHADER);
-    glShaderSource(fs, 1, &fragment_shader, NULL);
-    glCompileShader(fs);
-    
-    shader_prog_ID = glCreateProgram();
-    glAttachShader(shader_prog_ID, fs);
-    glAttachShader(shader_prog_ID, vs);
-    glLinkProgram(shader_prog_ID);
-    
-    //now we can delete shader parts (they can be reused, if you have more shaders)
-    //the final shader program already linked and stored separately
-    glDetachShader(shader_prog_ID, fs);
-    glDetachShader(shader_prog_ID, vs);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
-
+    shader_program = std::make_unique<ShaderProgram>(
+        std::filesystem::path{"resources/shaders/basic.vert"},
+        std::filesystem::path{"resources/shaders/basic.frag"});
     model = std::make_unique<Model>("resources/models/triangle.obj");
 }
 
@@ -231,20 +197,14 @@ int App::run()
     GLfloat r, g, b, a;
     r=g=b=a=1.0f; // white color
 
-    glUseProgram(shader_prog_ID);
-    GLint uniform_color_location = glGetUniformLocation(shader_prog_ID, "uniform_Color");
-    if (uniform_color_location == -1){
-        std::cerr << "Uniform Location is not found in active shader program. Did you forget to activate it?\n";
-    }
-
-
     while (!glfwWindowShouldClose(window)) {
         if (show_imgui) {
             render_imgui();
         }
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-        glUniform4f(uniform_color_location, r, g, b, a);
+        shader_program->use();
+        shader_program->setUniform("uniform_Color", glm::vec4(r, g, b, a));
         model->draw();
         // ... draw calls ...
 
