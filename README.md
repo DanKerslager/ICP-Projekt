@@ -95,6 +95,14 @@ Vertex and fragment shaders are loaded from `resources/shaders/` at startup.
 `src/ShaderProgram` reads, compiles, and links shader files, reports compilation
 or link errors, and provides cached uniform-location setters.
 
+## Lab 12: directional lighting
+
+The shaders implement Phong lighting for one directional light. The light uses
+ambient, diffuse, and specular terms; its direction is slowly animated by the
+C++ render loop and its parameters are sent to the shader as uniforms each
+frame. Lighting calculations use view-space positions and normals. Point and
+spot lights from the later lab tasks are not implemented.
+
 ## Troubleshooting
 
 - `Could not find a package configuration file provided by "OpenCV"` — OpenCV not at `C:/OpenCV/build`, see step 3.

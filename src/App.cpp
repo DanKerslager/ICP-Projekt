@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <fstream>
 #include <iostream>
@@ -123,7 +124,7 @@ void App::init_assets(){
     shader_program = std::make_unique<ShaderProgram>(
         std::filesystem::path{"resources/shaders/basic.vert"},
         std::filesystem::path{"resources/shaders/basic.frag"});
-    model = std::make_unique<Model>("resources/models/triangle.obj");
+    model = std::make_unique<Model>("resources/models/bunny_tri_vn.obj");
 }
 
 void App::print_gl_info()
@@ -200,9 +201,6 @@ int App::run()
     double previous_frame_time = last_time;
     int frames = 0;
 
-    GLfloat r, g, b, a;
-    r=g=b=a=1.0f; // white color
-
     while (!glfwWindowShouldClose(window)) {
         const double now = glfwGetTime();
         const float delta_time = static_cast<float>(std::min(now - previous_frame_time, 0.1));
@@ -215,11 +213,24 @@ int App::run()
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         shader_program->use();
-        shader_program->setUniform("uV_m", orbit_camera
+        const glm::mat4 view_matrix = orbit_camera
             ? camera.get_orbit_view_matrix(model_position, 3.0f)
-            : camera.get_view_matrix());
+            : camera.get_view_matrix();
+        shader_program->setUniform("uV_m", view_matrix);
         shader_program->setUniform("uP_m", projection_matrix);
-        shader_program->setUniform("uniform_Color", glm::vec4(r, g, b, a));
+        shader_program->setUniform("uniform_Color", glm::vec4(1.0f));
+
+        const float light_angle = static_cast<float>(now * 0.2);
+        directional_light.direction = glm::normalize(glm::vec3(
+            -0.45f * std::cos(light_angle),
+            -0.75f,
+            -0.65f));
+        shader_program->setUniform("uLightDirection", directional_light.direction);
+        shader_program->setUniform("uAmbientColor", directional_light.ambient);
+        shader_program->setUniform("uDiffuseColor", directional_light.diffuse);
+        shader_program->setUniform("uSpecularColor", directional_light.specular);
+        shader_program->setUniform("uShininess", directional_light.shininess);
+
         glm::mat4 model_matrix{1.0f};
         model_matrix = glm::translate(model_matrix, model_position);
         model_matrix = glm::rotate(model_matrix, glm::radians(model_rotation.x), glm::vec3(1.0f, 0.0f, 0.0f));

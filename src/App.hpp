@@ -29,6 +29,14 @@ public:
     
 
 private:
+    struct DirectionalLight {
+        glm::vec3 direction{-0.45f, -0.75f, -0.65f};
+        glm::vec3 ambient{0.12f};
+        glm::vec3 diffuse{0.9f};
+        glm::vec3 specular{0.35f};
+        float shininess{32.0f};
+    };
+
     // config (overridden by resources/app_settings.json)
     std::string app_name = "ICP";
     int window_width = 800;
@@ -55,6 +63,7 @@ private:
     glm::vec3 model_position{0.0f};
     glm::vec3 model_rotation{0.0f};
     float model_scale = 1.0f;
+    DirectionalLight directional_light;
 
     void load_config(const std::filesystem::path& path);
     void init_glfw();
