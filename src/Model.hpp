@@ -5,8 +5,11 @@
 #include <stdexcept>
 #include <utility>
 
+#include <glm/glm.hpp>
+
 #include "Mesh.hpp"
 #include "OBJloader.hpp"
+#include "ShaderProgram.hpp"
 
 class Model {
 public:
@@ -23,11 +26,18 @@ public:
         mesh_ = std::make_unique<Mesh>(std::move(vertices), std::move(indices));
     }
 
-    void draw() const
+    void set_model_matrix(const glm::mat4& model_matrix)
     {
+        model_matrix_ = model_matrix;
+    }
+
+    void draw(const ShaderProgram& shader) const
+    {
+        shader.setUniform("uM_m", model_matrix_);
         mesh_->draw();
     }
 
 private:
     std::unique_ptr<Mesh> mesh_;
+    glm::mat4 model_matrix_{1.0f};
 };

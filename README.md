@@ -52,7 +52,8 @@ GL_DEBUG enabled.
 ```
 
 The window title shows `<appname> | FPS: <n> | VSync: ON/OFF`, updated every second.
-Mouse clicks and scroll-wheel events are printed to the terminal. `Bye!` is printed on exit.
+Mouse clicks are printed to the terminal. The scroll wheel adjusts the field of view.
+`Bye!` is printed on exit.
 
 On notebooks with two GPUs, `src/gpu_select.cpp` asks the NVIDIA/AMD driver to use the dedicated GPU.
 
@@ -62,6 +63,16 @@ On notebooks with two GPUs, `src/gpu_select.cpp` asks the NVIDIA/AMD driver to u
 |-------|---------------|
 | ESC   | Quit          |
 | V     | Toggle VSync  |
+| W/A/S/D | Move the free-fly camera |
+| Q/E | Move the camera down/up |
+| Mouse | Look around (right-click to release/capture cursor) |
+| Mouse wheel | Change field of view |
+| C | Toggle free-fly/orbit camera |
+| Arrow keys | Rotate the model |
+| I/J/K/L | Move the model |
+| U/O | Move the model forward/backward |
+| Z/X | Shrink/enlarge the model |
+| Shift | Move the camera faster |
 
 ## Configuration
 

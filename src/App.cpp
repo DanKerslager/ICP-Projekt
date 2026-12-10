@@ -1,8 +1,10 @@
+#include <algorithm>
 #include <format>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
 
+#include <glm/gtc/matrix_transform.hpp>
 #include <nlohmann/json.hpp>
 
 #include "App.hpp"
@@ -39,6 +41,8 @@ void App::init()
     load_config("resources/app_settings.json");
     init_glfw();
     init_glew();
+    glfwGetFramebufferSize(window, &framebuffer_width, &framebuffer_height);
+    update_projection_matrix();
     print_gl_info();
     init_gl_debug();
     set_vsync(vsync_on);
@@ -190,22 +194,40 @@ void App::update_title()
 int App::run()
 {
     glClearColor(0.1f, 0.1f, 0.15f, 1.0f);
+    glEnable(GL_DEPTH_TEST);
 
     double last_time = glfwGetTime();
+    double previous_frame_time = last_time;
     int frames = 0;
 
     GLfloat r, g, b, a;
     r=g=b=a=1.0f; // white color
 
     while (!glfwWindowShouldClose(window)) {
+        const double now = glfwGetTime();
+        const float delta_time = static_cast<float>(std::min(now - previous_frame_time, 0.1));
+        previous_frame_time = now;
+        process_input(delta_time);
+
         if (show_imgui) {
             render_imgui();
         }
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         shader_program->use();
+        shader_program->setUniform("uV_m", orbit_camera
+            ? camera.get_orbit_view_matrix(model_position, 3.0f)
+            : camera.get_view_matrix());
+        shader_program->setUniform("uP_m", projection_matrix);
         shader_program->setUniform("uniform_Color", glm::vec4(r, g, b, a));
-        model->draw();
+        glm::mat4 model_matrix{1.0f};
+        model_matrix = glm::translate(model_matrix, model_position);
+        model_matrix = glm::rotate(model_matrix, glm::radians(model_rotation.x), glm::vec3(1.0f, 0.0f, 0.0f));
+        model_matrix = glm::rotate(model_matrix, glm::radians(model_rotation.y), glm::vec3(0.0f, 1.0f, 0.0f));
+        model_matrix = glm::rotate(model_matrix, glm::radians(model_rotation.z), glm::vec3(0.0f, 0.0f, 1.0f));
+        model_matrix = glm::scale(model_matrix, glm::vec3(model_scale));
+        model->set_model_matrix(model_matrix);
+        model->draw(*shader_program);
         // ... draw calls ...
 
         if (show_imgui) {
@@ -217,7 +239,6 @@ int App::run()
         glfwPollEvents();
 
         ++frames;
-        double now = glfwGetTime();
         double elapsed = now - last_time;
         if (elapsed >= 1.0) {
             fps = frames / elapsed;
@@ -227,6 +248,51 @@ int App::run()
         }
     }
     return EXIT_SUCCESS;
+}
+
+void App::update_projection_matrix()
+{
+    framebuffer_width = std::max(framebuffer_width, 1);
+    framebuffer_height = std::max(framebuffer_height, 1);
+    projection_matrix = glm::perspective(
+        glm::radians(field_of_view),
+        static_cast<float>(framebuffer_width) / static_cast<float>(framebuffer_height),
+        0.1f,
+        100.0f);
+    glViewport(0, 0, framebuffer_width, framebuffer_height);
+}
+
+void App::process_input(float delta_time)
+{
+    camera.process_keyboard(window, delta_time);
+    const float movement = delta_time;
+    const float rotation = 90.0f * delta_time;
+
+    if (glfwGetKey(window, GLFW_KEY_J) == GLFW_PRESS)
+        model_position.x -= movement;
+    if (glfwGetKey(window, GLFW_KEY_L) == GLFW_PRESS)
+        model_position.x += movement;
+    if (glfwGetKey(window, GLFW_KEY_I) == GLFW_PRESS)
+        model_position.y += movement;
+    if (glfwGetKey(window, GLFW_KEY_K) == GLFW_PRESS)
+        model_position.y -= movement;
+    if (glfwGetKey(window, GLFW_KEY_U) == GLFW_PRESS)
+        model_position.z -= movement;
+    if (glfwGetKey(window, GLFW_KEY_O) == GLFW_PRESS)
+        model_position.z += movement;
+
+    if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
+        model_rotation.x += rotation;
+    if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS)
+        model_rotation.x -= rotation;
+    if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS)
+        model_rotation.y -= rotation;
+    if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS)
+        model_rotation.y += rotation;
+    if (glfwGetKey(window, GLFW_KEY_Z) == GLFW_PRESS)
+        model_scale = std::max(0.1f, model_scale - movement);
+    if (glfwGetKey(window, GLFW_KEY_X) == GLFW_PRESS)
+        model_scale = std::min(5.0f, model_scale + movement);
 }
 
 //
@@ -260,14 +326,23 @@ void App::key_callback(GLFWwindow* window, int key, int /*scancode*/, int action
         app->change_screen_mode();
         break;
     }
+    case GLFW_KEY_C: {
+        App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
+        app->orbit_camera = !app->orbit_camera;
+        std::cout << "Camera mode: " << (app->orbit_camera ? "orbit" : "free-fly") << '\n';
+        break;
+    }
     default:
         break;
     }
 }
 
-void App::fbsize_callback(GLFWwindow* /*window*/, int width, int height)
+void App::fbsize_callback(GLFWwindow* window, int width, int height)
 {
-    glViewport(0, 0, width, height);
+    App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
+    app->framebuffer_width = width;
+    app->framebuffer_height = height;
+    app->update_projection_matrix();
 }
 
 void App::mouse_button_callback(GLFWwindow* window, int button, int action, int /*mods*/)
@@ -287,6 +362,7 @@ void App::mouse_button_callback(GLFWwindow* window, int button, int action, int 
                     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL); //enable mouse cursor
                 else
                     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED); //disable mouse cursor
+                static_cast<App*>(glfwGetWindowUserPointer(window))->first_mouse_position = true;
                 break;
             default:
                 break;
@@ -300,18 +376,32 @@ void App::mouse_button_callback(GLFWwindow* window, int button, int action, int 
 
 void App::cursor_position_callback(GLFWwindow* window, double xpos, double ypos)
 {
-    // only store - printing every move would flood the console
     App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
+    if (glfwGetInputMode(window, GLFW_CURSOR) == GLFW_CURSOR_DISABLED) {
+        if (app->first_mouse_position) {
+            app->cursor_x = xpos;
+            app->cursor_y = ypos;
+            app->first_mouse_position = false;
+            return;
+        }
+        app->camera.process_mouse_movement(
+            static_cast<float>(xpos - app->cursor_x),
+            static_cast<float>(app->cursor_y - ypos));
+    } else {
+        app->first_mouse_position = true;
+    }
     app->cursor_x = xpos;
     app->cursor_y = ypos;
 }
 
-void App::scroll_callback(GLFWwindow* /*window*/, double /*xoffset*/, double yoffset)
+void App::scroll_callback(GLFWwindow* window, double /*xoffset*/, double yoffset)
 {
-    if (yoffset > 0.0)
-        std::cout << "Wheel up\n";
-    else if (yoffset < 0.0)
-        std::cout << "Wheel down\n";
+    App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
+    app->field_of_view = std::clamp(
+        app->field_of_view - static_cast<float>(yoffset) * 2.0f,
+        20.0f,
+        90.0f);
+    app->update_projection_matrix();
 }
 
 void App::render_imgui(){

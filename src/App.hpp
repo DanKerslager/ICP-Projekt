@@ -14,6 +14,7 @@
 #include <imgui_impl_opengl3.h>
 
 #include "assets.hpp"
+#include "Camera.hpp"
 #include "Model.hpp"
 #include "ShaderProgram.hpp"
 
@@ -44,6 +45,16 @@ private:
     double fps = 0.0;
     double cursor_x = 0.0;
     double cursor_y = 0.0;
+    bool first_mouse_position = true;
+    int framebuffer_width = 1;
+    int framebuffer_height = 1;
+    float field_of_view = 60.0f;
+    glm::mat4 projection_matrix{1.0f};
+    Camera camera;
+    bool orbit_camera = false;
+    glm::vec3 model_position{0.0f};
+    glm::vec3 model_rotation{0.0f};
+    float model_scale = 1.0f;
 
     void load_config(const std::filesystem::path& path);
     void init_glfw();
@@ -54,6 +65,8 @@ private:
     void init_imgui();
     void render_imgui();
     void change_screen_mode();
+    void update_projection_matrix();
+    void process_input(float delta_time);
     
 
     void set_vsync(bool on);
