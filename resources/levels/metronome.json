@@ -20,6 +20,14 @@
     { "beat": 60, "pose": "disco right" },
     { "beat": 64, "pose": "hips" },
     { "beat": 68, "pose": "T" },
-    { "beat": 72, "pose": "Y" }
+    { "beat": 72, "pose": "Y" },
+    { "beat": 10, "pose": "clap" },
+    { "beat": 18, "pose": "clap", "count": 2 },
+    { "beat": 26, "pose": "clap" },
+    { "beat": 34, "pose": "clap", "count": 2 },
+    { "beat": 42, "pose": "clap" },
+    { "beat": 50, "pose": "clap", "count": 2 },
+    { "beat": 58, "pose": "clap" },
+    { "beat": 66, "pose": "clap", "count": 2 }
   ]
 }

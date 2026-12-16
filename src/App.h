@@ -10,6 +10,7 @@
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
 
+#include "audio/ClapDetector.h"
 #include "audio/Music.h"
 #include "game/Game.h"
 #include "tracking/Pipeline.h"
@@ -32,6 +33,7 @@ private:
     int window_width = 800;
     int window_height = 600;
     bool vsync_on = true;
+    float clap_db = -30.0f;   // ClapDetector min_db
 
     // runtime state
     GLFWwindow* window = nullptr;
@@ -55,8 +57,11 @@ private:
     std::optional<Game> game;  // empty = in the menu
     double song_starts_at = 0.0; // glfwGetTime of the end of the countdown; 0 = song started
     Music music;               // its position is the game clock
+    std::optional<ClapDetector> clap_detector; // empty = no microphone
+    double last_clap = -1e9;   // glfwGetTime of the last heard clap
 
     void load_config(const std::filesystem::path& path);
+    void save_clap_threshold(const std::filesystem::path& path); // into the config, as set in the menu
     void init_glfw();
     void init_glew();
     void init_gl_debug();
@@ -66,6 +71,7 @@ private:
     void quit_level();            // back to the menu
     void update_countdown();      // starts the song when the countdown is over
     void update_tracking(); // newest tracking result, if there is one: scoring + camera preview
+    void update_claps();    // claps heard since the last frame: scoring + effect
     void draw();
 
     void set_vsync(bool on);

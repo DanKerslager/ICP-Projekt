@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <span>
 #include <vector>
 
 #include "Level.h"
@@ -16,9 +17,10 @@ struct Stats {
     int score() const { return 300 * perfect + 100 * good; }
 };
 
-// Judges the player's poses against the notes of a level.
-// Forgiving: a note is hit when its pose matches at any moment within WINDOW seconds of the note;
-// the best match in that window decides the grade.
+// Judges the player's poses and claps against the notes of a level.
+// Forgiving: a pose note is hit when its pose matches at any moment within WINDOW seconds of the note,
+// the best match in that window decides the grade. A clap note is hit by a clap within WINDOW,
+// the closer to the note time the better.
 class Game {
 public:
     static constexpr double WINDOW = 0.25;       // seconds before and after the note
@@ -32,7 +34,9 @@ public:
     // One tracking result, in order. time = song time when its frame was captured,
     // so the tracking delay does not count against the player.
     void add_pose(const BodyPose& body, double time);
+    void add_clap(double time); // song time of the clap
 
+    std::span<const Note> upcoming() const { return std::span(level_.notes).subspan(judged); } // not judged yet
     const Note* current_note() const { return judged < level_.notes.size() ? &level_.notes[judged] : nullptr; } // next to judge
     bool finished() const { return !level_.notes.empty() && !current_note(); }
     const Stats& stats() const { return stats_; }

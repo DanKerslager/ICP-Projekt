@@ -1,5 +1,6 @@
 {
   "appname": "first_test",
+  "clap_peak_db": -53.0,
   "default_resolution": {
     "x": 1024,
     "y": 768

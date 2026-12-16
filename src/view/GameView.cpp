@@ -18,6 +18,10 @@ namespace {
     constexpr float BONE_RADIUS = 0.03f;  // figure height is about 1
     constexpr float STRIP_SPACING = 1.3f; // menu: distance between the gliding poses
     constexpr float STRIP_SPEED = 0.5f;   // menu: how fast they glide, per second
+    constexpr double CLAP_EFFECT = 0.6;   // seconds the "CLAP!" text shows after a clap
+    constexpr float CLAP_RADIUS = 0.06f;  // falling clap ball
+    constexpr float CLAP_HIT_Y = 0.15f;   // clap mark at chest height, where hands meet
+    constexpr float CLAP_TOP_Y = 1.15f;   // claps start above the top of the window
 
     // figures stand side by side, the camera looks at them a little from above
     const glm::vec3 PLAYER_AT(-0.6f, 0.0f, 0.0f);
@@ -27,6 +31,8 @@ namespace {
     const glm::vec4 WHITE(1.0f, 1.0f, 1.0f, 1.0f);
     const glm::vec4 GREEN(0.3f, 1.0f, 0.47f, 1.0f);
     const glm::vec4 GOLD(1.0f, 0.82f, 0.24f, 1.0f);
+    const glm::vec4 CYAN(0.24f, 0.78f, 1.0f, 1.0f);
+    const ImU32 CYAN_TEXT = IM_COL32(60, 200, 255, 255);
 
     using Directions = std::array<float, 8>; // per Limb, degrees (see dir); -1 = unknown, not drawn
 
@@ -146,9 +152,19 @@ namespace {
     {
         return (color & ~IM_COL32_A_MASK) | (static_cast<ImU32>(alpha * 255.0f) << IM_COL32_A_SHIFT);
     }
+
+    // "CLAP!" growing, rising and fading out after a clap was heard
+    void clap_effect(ImDrawList* draw, ImVec2 at, double since_clap)
+    {
+        if (since_clap >= CLAP_EFFECT)
+            return;
+        float t = static_cast<float>(since_clap / CLAP_EFFECT);
+        text_centered(draw, "CLAP!", at - ImVec2(0.0f, 30.0f * t), 40.0f + 50.0f * t, with_alpha(CYAN_TEXT, 1.0f - t));
+    }
 }
 
-void GameView::draw_scene(const BodyPose& player, const PoseDef* target, float outline)
+void GameView::draw_scene(const BodyPose& player, const PoseDef* target, float outline,
+    const std::vector<float>& claps, double since_clap)
 {
     ImVec2 window = ImGui::GetIO().DisplaySize;
     Camera camera({ 0.0f, 0.0f }, { window.x, window.y }, { 1.15f, 1.0f });
@@ -157,15 +173,19 @@ void GameView::draw_scene(const BodyPose& player, const PoseDef* target, float o
     bool in_pose = target && match_pose(*target, player) > 0.0f;
     renderer.begin(camera.view_projection());
     draw_figure(renderer, PLAYER_AT, 1.0f, player_directions(player), in_pose ? GREEN : WHITE, BONE_RADIUS);
-    if (target) {
-        Directions directions = target_directions(*target);
+    Directions directions = target ? target_directions(*target) : Directions{};
+    if (target)
         draw_figure(renderer, TARGET_AT, 1.0f, directions, GOLD, BONE_RADIUS);
-        if (outline >= 0.0f) {
-            renderer.set_transparent(true);
-            draw_figure(renderer, TARGET_AT, 1.0f + (OUTLINE_START - 1.0f) * outline, directions,
-                glm::vec4(1.0f, 1.0f, 1.0f, 1.0f - outline), BONE_RADIUS * 0.4f);
-        }
-    }
+    for (float left : claps) // between the figures, down into the mark at the note time
+        renderer.sphere(glm::vec3(0.0f, CLAP_HIT_Y + (CLAP_TOP_Y - CLAP_HIT_Y) * left / static_cast<float>(APPROACH), 0.0f), CLAP_RADIUS, CYAN);
+
+    renderer.set_transparent(true);
+    if (target && outline >= 0.0f)
+        draw_figure(renderer, TARGET_AT, 1.0f + (OUTLINE_START - 1.0f) * outline, directions,
+            glm::vec4(1.0f, 1.0f, 1.0f, 1.0f - outline), BONE_RADIUS * 0.4f);
+    if (!claps.empty()) // the mark: a flat disc
+        renderer.cylinder(glm::vec3(0.0f, CLAP_HIT_Y - 0.01f, 0.0f), glm::vec3(0.0f, CLAP_HIT_Y + 0.01f, 0.0f),
+            CLAP_RADIUS * 1.8f, glm::vec4(1.0f, 1.0f, 1.0f, 0.35f));
     renderer.end();
     camera.restore_viewport();
 
@@ -173,18 +193,21 @@ void GameView::draw_scene(const BodyPose& player, const PoseDef* target, float o
     text_centered(draw, "you", camera.to_screen(PLAYER_AT + LABEL_OFFSET), 28.0f, IM_COL32(255, 255, 255, 255));
     if (target)
         text_centered(draw, target->name, camera.to_screen(TARGET_AT + LABEL_OFFSET), 28.0f, IM_COL32(255, 210, 60, 255));
+    if (!claps.empty())
+        text_centered(draw, "clap", camera.to_screen(glm::vec3(0.0f, CLAP_HIT_Y - 0.1f, 0.0f)), 22.0f, CYAN_TEXT);
+    clap_effect(draw, camera.to_screen(PLAYER_AT + glm::vec3(0.0f, 0.62f, 0.0f)), since_clap);
 }
 
-void GameView::draw_preview(const Level& level, const BodyPose& player, double time)
+void GameView::draw_preview(const Level& level, const BodyPose& player, double time, double since_clap)
 {
-    // each pose of the level once, in order of appearance
+    // each pose of the level once, in order of appearance; null = clap
     std::vector<const PoseDef*> poses;
     for (const Note& note : level.notes)
         if (std::ranges::find(poses, note.pose) == poses.end())
             poses.push_back(note.pose);
     ImVec2 window = ImGui::GetIO().DisplaySize;
     ImDrawList* draw = ImGui::GetForegroundDrawList();
-    auto matches = [&](const PoseDef* pose) { return match_pose(*pose, player) > 0.0f; };
+    auto matches = [&](const PoseDef* pose) { return pose ? match_pose(*pose, player) > 0.0f : since_clap < CLAP_EFFECT; };
 
     // player right of the menu, green while in any of the level's poses
     {
@@ -195,6 +218,7 @@ void GameView::draw_preview(const Level& level, const BodyPose& player, double t
         renderer.end();
         camera.restore_viewport();
         text_centered(draw, "you", camera.to_screen(LABEL_OFFSET), 28.0f, IM_COL32(255, 255, 255, 255));
+        clap_effect(draw, camera.to_screen(glm::vec3(0.0f, 0.62f, 0.0f)), since_clap);
     }
 
     // the level's poses gliding left to right along the bottom, in a loop; the matched one green
@@ -210,29 +234,40 @@ void GameView::draw_preview(const Level& level, const BodyPose& player, double t
             placed.push_back({ glm::vec3(x, 0.0f, 0.0f), i });
 
     renderer.begin(camera.view_projection());
-    for (auto [at, i] : placed)
-        draw_figure(renderer, at, 1.0f, target_directions(*poses[i]), matches(poses[i]) ? GREEN : GOLD, BONE_RADIUS);
+    for (auto [at, i] : placed) {
+        if (poses[i])
+            draw_figure(renderer, at, 1.0f, target_directions(*poses[i]), matches(poses[i]) ? GREEN : GOLD, BONE_RADIUS);
+        else // clap: a ball like the falling ones in the game
+            renderer.sphere(at + glm::vec3(0.0f, CLAP_HIT_Y, 0.0f), 2.0f * CLAP_RADIUS, matches(nullptr) ? GREEN : CYAN);
+    }
     renderer.end();
     camera.restore_viewport();
     for (auto [at, i] : placed)
-        text_centered(draw, poses[i]->name, camera.to_screen(at + LABEL_OFFSET), 22.0f,
-            matches(poses[i]) ? IM_COL32(80, 255, 120, 255) : IM_COL32(255, 210, 60, 255));
+        text_centered(draw, poses[i] ? poses[i]->name : "clap", camera.to_screen(at + LABEL_OFFSET), 22.0f,
+            matches(poses[i]) ? IM_COL32(80, 255, 120, 255) : poses[i] ? IM_COL32(255, 210, 60, 255) : CYAN_TEXT);
 }
 
-void GameView::draw(const Game& game, const BodyPose& player, double time, double countdown)
+void GameView::draw(const Game& game, const BodyPose& player, double time, double countdown, double since_clap)
 {
     ImVec2 window = ImGui::GetIO().DisplaySize;
 
-    // outline closing in on the target: on the figure = note time
-    const Note* note = game.current_note();
-    double left = note ? note->time - time : 0.0; // seconds to the note
+    // target = the next pose, the outline closing in on it until its time (seconds left)
+    auto upcoming = game.upcoming();
+    auto next_pose = std::ranges::find_if(upcoming, &Note::pose);
+    const PoseDef* target = next_pose != upcoming.end() ? next_pose->pose : nullptr;
+    double left = target ? next_pose->time - time : 0.0;
     float outline = left > 0.0 && left < APPROACH ? static_cast<float>(left / APPROACH) : -1.0f;
-    draw_scene(player, note ? note->pose : nullptr, outline);
+
+    std::vector<float> claps;
+    for (const Note& note : upcoming)
+        if (!note.pose && note.time - time < APPROACH)
+            claps.push_back(static_cast<float>(note.time - time));
+    draw_scene(player, target, outline, claps, since_clap);
 
     // text on top
     const ImU32 white = IM_COL32(255, 255, 255, 255);
     const ImU32 gold = IM_COL32(255, 210, 60, 255);
-    const ImU32 cyan = IM_COL32(60, 200, 255, 255);
+    const ImU32 cyan = CYAN_TEXT;
     const ImU32 red = IM_COL32(255, 70, 70, 255);
     ImDrawList* draw = ImGui::GetForegroundDrawList();
 

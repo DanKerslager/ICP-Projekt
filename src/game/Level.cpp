@@ -22,11 +22,18 @@ Level load_level(const std::filesystem::path& path)
 
     for (const nlohmann::json& note : json.at("notes")) {
         std::string name = note.at("pose").get<std::string>();
-        auto pose = std::ranges::find(SAMPLE_POSES, name, &PoseDef::name);
-        if (pose == SAMPLE_POSES.end())
-            throw std::runtime_error("Unknown pose '" + name + "' in level " + path.generic_string());
+        const PoseDef* pose = nullptr; // clap
+        if (name != "clap") {
+            auto found = std::ranges::find(SAMPLE_POSES, name, &PoseDef::name);
+            if (found == SAMPLE_POSES.end())
+                throw std::runtime_error("Unknown pose '" + name + "' in level " + path.generic_string());
+            pose = &*found;
+        }
         double beat = note.at("beat").get<double>();
-        level.notes.push_back({ level.time_at(beat), &*pose });
+        int count = note.value("count", 1);
+        double every = note.value("every", 0.5);
+        for (int i = 0; i < count; ++i)
+            level.notes.push_back({ level.time_at(beat + i * every), pose });
     }
     std::ranges::sort(level.notes, {}, &Note::time);
     return level;

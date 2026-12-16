@@ -1,8 +1,30 @@
+#include <algorithm>
+
 #include <imgui.h>
 
 #include "Menu.h"
 
-MenuAction draw_menu(const std::vector<Level>& levels, int& selected)
+namespace {
+    constexpr float QUIETEST_DB = -60.0f; // left end of the meter and the slider
+    constexpr float LOUDEST_DB = 0.0f;
+
+    // loudness bar with a white mark at the threshold a clap must exceed
+    void microphone(ClapDetector& mic)
+    {
+        auto fraction = [](float db) { return std::clamp((db - QUIETEST_DB) / (LOUDEST_DB - QUIETEST_DB), 0.0f, 1.0f); };
+        ImVec2 at = ImGui::GetCursorScreenPos();
+        ImGui::ProgressBar(fraction(mic.level()), ImVec2(-FLT_MIN, 0.0f), "");
+        float x = at.x + ImGui::GetItemRectSize().x * fraction(mic.threshold());
+        ImGui::GetWindowDrawList()->AddLine(ImVec2(x, at.y), ImVec2(x, ImGui::GetItemRectMax().y), IM_COL32_WHITE, 3.0f);
+
+        float db = mic.min_db();
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::SliderFloat("##clap", &db, QUIETEST_DB, LOUDEST_DB, "clap above %.0f dB"))
+            mic.set_min_db(db);
+    }
+}
+
+MenuAction draw_menu(const std::vector<Level>& levels, int& selected, ClapDetector* mic)
 {
     MenuAction action = MenuAction::NONE;
 
@@ -49,8 +71,18 @@ MenuAction draw_menu(const std::vector<Level>& levels, int& selected)
 
     ImGui::SetWindowFontScale(1.0f);
     ImGui::Spacing();
-    ImGui::TextWrapped("The level's poses glide along the bottom: try them, the one you match turns green. "
-        "In the game, be in the pose when the white outline reaches the gold figure.");
+    ImGui::Separator();
+    if (mic) {
+        ImGui::TextWrapped("Microphone: clap, the bar must cross the white mark. Too many claps? Move it right.");
+        microphone(*mic);
+    }
+    else {
+        ImGui::TextDisabled("No microphone, claps are off.");
+    }
+    ImGui::Spacing();
+    ImGui::TextWrapped("The level's poses glide along the bottom: try them, the one you match turns green, "
+        "a clap too. In the game, be in the pose when the white outline reaches the gold figure "
+        "and clap when a blue ball falls into the clap mark.");
     ImGui::TextDisabled("in game: [Esc] menu  [R] restart  [D] debug");
     ImGui::End();
     return action;

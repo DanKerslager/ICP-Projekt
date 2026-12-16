@@ -8,7 +8,7 @@
 
 struct Note {
     double time;          // seconds from the song start
-    const PoseDef* pose;  // into SAMPLE_POSES
+    const PoseDef* pose;  // into SAMPLE_POSES; null = a clap
 };
 
 // One song with its notes. JSON file:
@@ -17,8 +17,9 @@ struct Note {
 //   "song": "resources/music/x.wav",
 //   "bpm": 120,
 //   "offset": 0.0,                     // optional: seconds from the song start to beat 0
-//   "notes": [ { "beat": 8, "pose": "T" }, ... ]
+//   "notes": [ { "beat": 8, "pose": "T" }, { "beat": 10, "pose": "clap" }, ... ]
 // }
+// A note may repeat: "count": 2 (default 1), "every": 0.5 beats (default), e.g. a double clap.
 struct Level {
     std::string title;
     std::string song;

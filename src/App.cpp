@@ -1,3 +1,4 @@
+#include <cmath>
 #include <format>
 #include <fstream>
 #include <iostream>
@@ -47,6 +48,13 @@ void App::init(const std::string& video_source)
     game_view.emplace();
     pipeline = std::make_unique<Pipeline>(video_source);
     levels = load_levels("resources/levels");
+    try {
+        clap_detector.emplace();
+        clap_detector->set_min_db(clap_db);
+    }
+    catch (const std::exception& e) {
+        std::cerr << e.what() << " Claps are off.\n";
+    }
 }
 
 void App::load_config(const std::filesystem::path& path)
@@ -67,6 +75,8 @@ void App::load_config(const std::filesystem::path& path)
         window_height = settings["default_resolution"]["y"].get<int>();
     if (settings["vsync"].is_boolean())
         vsync_on = settings["vsync"].get<bool>();
+    if (settings["clap_peak_db"].is_number())
+        clap_db = settings["clap_peak_db"].get<float>();
 
     if (window_width <= 0 || window_height <= 0)
         throw std::runtime_error(std::format("Invalid window size in config: {}x{}", window_width, window_height));
@@ -189,6 +199,7 @@ int App::run()
 
         update_countdown();
         update_tracking();
+        update_claps();
         draw();
 
         glfwSwapBuffers(window);
@@ -204,7 +215,18 @@ int App::run()
             update_title();
         }
     }
+    if (clap_detector && clap_detector->min_db() != clap_db)
+        save_clap_threshold("resources/app_settings.json");
     return EXIT_SUCCESS;
+}
+
+void App::save_clap_threshold(const std::filesystem::path& path)
+{
+    nlohmann::json settings = nlohmann::json::object();
+    if (std::ifstream file(path); file)
+        settings = nlohmann::json::parse(file);
+    settings["clap_peak_db"] = std::round(clap_detector->min_db());
+    std::ofstream(path) << settings.dump(2) << '\n';
 }
 
 void App::play_level(Level level)
@@ -243,18 +265,30 @@ void App::update_tracking()
     camera->update(result);
 }
 
+void App::update_claps()
+{
+    if (!clap_detector)
+        return;
+    for (auto heard : clap_detector->take_claps()) {
+        last_clap = glfwGetTime();
+        if (game && song_starts_at == 0.0) // not during the countdown
+            game->add_clap(music.position_at(heard));
+    }
+}
+
 void App::draw()
 {
+    double since_clap = glfwGetTime() - last_clap;
     gui->begin_frame();
     camera->draw();
     if (game) {
         double countdown = song_starts_at > 0.0 ? song_starts_at - glfwGetTime() : 0.0;
-        game_view->draw(*game, player, music.position(), countdown);
+        game_view->draw(*game, player, music.position(), countdown, since_clap);
     }
     else {
         if (!levels.empty())
-            game_view->draw_preview(levels[selected_level], player, glfwGetTime());
-        switch (draw_menu(levels, selected_level)) {
+            game_view->draw_preview(levels[selected_level], player, glfwGetTime(), since_clap);
+        switch (draw_menu(levels, selected_level, clap_detector ? &*clap_detector : nullptr)) {
         case MenuAction::PLAY: play_level(levels[selected_level]); break;
         case MenuAction::QUIT: glfwSetWindowShouldClose(window, GLFW_TRUE); break;
         default: break;
