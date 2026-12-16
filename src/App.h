@@ -13,6 +13,7 @@
 #include "game/Game.h"
 #include "tracking/Pipeline.h"
 #include "view/CameraPreview.h"
+#include "view/GameView.h"
 #include "view/Gui.h"
 
 class App {
@@ -41,6 +42,7 @@ private:
     // need the GL context: created in init, destroyed first in ~App
     std::optional<Gui> gui;
     std::optional<CameraPreview> camera;
+    std::optional<GameView> game_view;
     bool show_debug = false; // [D]
 
     std::unique_ptr<Pipeline> pipeline;

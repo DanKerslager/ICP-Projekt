@@ -2,17 +2,28 @@
 #include <cfloat>
 #include <cmath>
 #include <format>
-#include <numbers>
 #include <string>
 
 #define IMGUI_DEFINE_MATH_OPERATORS // ImVec2 + ImVec2
 #include <imgui.h>
+#include <glm/gtc/matrix_transform.hpp>
 
 #include "GameView.h"
 
 namespace {
-    constexpr double APPROACH = 1.5;     // seconds the outline takes to close in on the target
+    constexpr double APPROACH = 1.5;      // seconds the outline takes to close in on the target
     constexpr float OUTLINE_START = 2.5f; // outline size at the start, relative to the target
+    constexpr float BONE_RADIUS = 0.03f;  // figure height is about 1
+
+    // figures stand side by side, the camera looks at them a little from above
+    const glm::vec3 PLAYER_AT(-0.6f, 0.0f, 0.0f);
+    const glm::vec3 TARGET_AT(0.6f, 0.0f, 0.0f);
+    const glm::vec3 LABEL_OFFSET(0.0f, -0.62f, 0.0f);
+    const glm::vec3 EYE(0.0f, 0.5f, 3.2f);
+
+    const glm::vec4 WHITE(1.0f, 1.0f, 1.0f, 1.0f);
+    const glm::vec4 GREEN(0.3f, 1.0f, 0.47f, 1.0f);
+    const glm::vec4 GOLD(1.0f, 0.82f, 0.24f, 1.0f);
 
     using Directions = std::array<float, 8>; // per Limb, degrees (see dir); -1 = unknown, not drawn
 
@@ -33,38 +44,44 @@ namespace {
         return d;
     }
 
-    // Stick figure, h = height, center = middle of the body.
+    // Stick figure in the plane z = center.z, about `scale` high, center = middle of the body.
     // Mirror view: the person's left side is on the screen left.
-    void draw_figure(ImDrawList* draw, ImVec2 center, float h, const Directions& d, ImU32 color, float thickness)
+    void draw_figure(Renderer& r, glm::vec3 center, float scale, const Directions& d, glm::vec4 color, float radius)
     {
-        auto at = [&](float x, float y) { return ImVec2(center.x + x * h, center.y + y * h); };
+        auto at = [&](float x, float y) { return center + scale * glm::vec3(x, y, 0.0f); };
+        auto bone = [&](glm::vec3 a, glm::vec3 b) {
+            r.cylinder(a, b, radius, color);
+            r.sphere(b, radius, color); // round joint
+        };
 
         // side: -1 = person's left (screen left), +1 = right; direction 0 = out, 90 = up
-        auto chain = [&](ImVec2 root, Limb upper, Limb lower, float side, float upper_length, float lower_length) {
-            auto toward = [&](ImVec2 from, float degrees, float length) {
-                float a = degrees * std::numbers::pi_v<float> / 180.0f;
-                return ImVec2(from.x + side * std::cos(a) * length * h, from.y - std::sin(a) * length * h);
+        auto chain = [&](glm::vec3 root, Limb upper, Limb lower, float side, float upper_length, float lower_length) {
+            auto toward = [&](glm::vec3 from, float degrees, float length) {
+                float a = glm::radians(degrees);
+                return from + scale * length * glm::vec3(side * std::cos(a), std::sin(a), 0.0f);
             };
             float upper_dir = d[static_cast<int>(upper)];
             float lower_dir = d[static_cast<int>(lower)];
             if (upper_dir < 0.0f)
                 return;
-            ImVec2 joint = toward(root, upper_dir, upper_length);
-            draw->AddLine(root, joint, color, thickness);
+            glm::vec3 joint = toward(root, upper_dir, upper_length);
+            bone(root, joint);
             if (lower_dir >= 0.0f)
-                draw->AddLine(joint, toward(joint, lower_dir, lower_length), color, thickness);
+                bone(joint, toward(joint, lower_dir, lower_length));
         };
 
-        // head, neck, shoulders, spine, hips
-        draw->AddCircle(at(0.0f, -0.36f), 0.08f * h, color, 0, thickness);
-        draw->AddLine(at(0.0f, -0.28f), at(0.0f, 0.08f), color, thickness);
-        draw->AddLine(at(-0.1f, -0.22f), at(0.1f, -0.22f), color, thickness);
-        draw->AddLine(at(-0.06f, 0.08f), at(0.06f, 0.08f), color, thickness);
+        // head, spine, shoulders, hips
+        r.sphere(at(0.0f, 0.36f), 0.08f * scale, color);
+        r.cylinder(at(0.0f, 0.28f), at(0.0f, -0.08f), radius, color);
+        bone(at(0.1f, 0.22f), at(-0.1f, 0.22f));
+        r.sphere(at(0.1f, 0.22f), radius, color);
+        bone(at(0.06f, -0.08f), at(-0.06f, -0.08f));
+        r.sphere(at(0.06f, -0.08f), radius, color);
 
-        chain(at(-0.1f, -0.22f), Limb::LEFT_UPPER_ARM, Limb::LEFT_FOREARM, -1.0f, 0.15f, 0.14f);
-        chain(at(0.1f, -0.22f), Limb::RIGHT_UPPER_ARM, Limb::RIGHT_FOREARM, 1.0f, 0.15f, 0.14f);
-        chain(at(-0.06f, 0.08f), Limb::LEFT_THIGH, Limb::LEFT_SHIN, -1.0f, 0.2f, 0.2f);
-        chain(at(0.06f, 0.08f), Limb::RIGHT_THIGH, Limb::RIGHT_SHIN, 1.0f, 0.2f, 0.2f);
+        chain(at(-0.1f, 0.22f), Limb::LEFT_UPPER_ARM, Limb::LEFT_FOREARM, -1.0f, 0.15f, 0.14f);
+        chain(at(0.1f, 0.22f), Limb::RIGHT_UPPER_ARM, Limb::RIGHT_FOREARM, 1.0f, 0.15f, 0.14f);
+        chain(at(-0.06f, -0.08f), Limb::LEFT_THIGH, Limb::LEFT_SHIN, -1.0f, 0.2f, 0.2f);
+        chain(at(0.06f, -0.08f), Limb::RIGHT_THIGH, Limb::RIGHT_SHIN, 1.0f, 0.2f, 0.2f);
     }
 
     void text_centered(ImDrawList* draw, const std::string& text, ImVec2 center, float size, ImU32 color)
@@ -80,43 +97,50 @@ namespace {
     }
 }
 
-void draw_game(const Game& game, const BodyPose& player, double time)
+void GameView::draw(const Game& game, const BodyPose& player, double time)
 {
-    const ImU32 white = IM_COL32(255, 255, 255, 255);
-    const ImU32 green = IM_COL32(80, 255, 120, 255);
-    const ImU32 gold = IM_COL32(255, 210, 60, 255);
-    const ImU32 cyan = IM_COL32(60, 200, 255, 255);
-    const ImU32 red = IM_COL32(255, 70, 70, 255);
-
-    ImDrawList* draw = ImGui::GetBackgroundDrawList();
     ImVec2 window = ImGui::GetIO().DisplaySize;
-    float h = window.y * 0.55f;
-    float thickness = h * 0.025f;
-    ImVec2 player_at(window.x * 0.3f, window.y * 0.55f);
-    ImVec2 target_at(window.x * 0.7f, window.y * 0.55f);
-    ImVec2 label_offset(0.0f, h * 0.58f);
+    if (window.x <= 0.0f || window.y <= 0.0f) // minimized
+        return;
 
-    // player, green while in the target pose
+    glm::mat4 projection = glm::perspective(glm::radians(35.0f), window.x / window.y, 0.1f, 20.0f);
+    glm::mat4 view = glm::lookAt(EYE, glm::vec3(0.0f, 0.05f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    auto to_screen = [&](glm::vec3 p) { // ImGui coordinates: y goes down
+        glm::vec3 s = glm::project(p, view, projection, glm::vec4(0.0f, 0.0f, window.x, window.y));
+        return ImVec2(s.x, window.y - s.y);
+    };
+
+    // 3D figures: player green while in the target pose
     const Note* note = game.current_note();
     bool in_pose = note && match_pose(*note->pose, player) > 0.0f;
-    draw_figure(draw, player_at, h, player_directions(player), in_pose ? green : white, thickness);
-    text_centered(draw, "you", player_at + label_offset, 28.0f, white);
-
-    // target with the outline closing in: outline on the figure = now
+    renderer.begin(projection * view);
+    draw_figure(renderer, PLAYER_AT, 1.0f, player_directions(player), in_pose ? GREEN : WHITE, BONE_RADIUS);
     if (note) {
         Directions target = target_directions(*note->pose);
-        draw_figure(draw, target_at, h, target, gold, thickness);
-        text_centered(draw, note->pose->name, target_at + label_offset, 28.0f, gold);
+        draw_figure(renderer, TARGET_AT, 1.0f, target, GOLD, BONE_RADIUS);
 
+        // outline closing in on the target: on the figure = now
         double left = note->time - time; // seconds to the note
         if (left > 0.0 && left < APPROACH) {
             float t = static_cast<float>(left / APPROACH); // 1 -> 0
-            draw_figure(draw, target_at, h * (1.0f + (OUTLINE_START - 1.0f) * t), target,
-                with_alpha(white, 1.0f - t), thickness * 0.5f);
+            renderer.set_transparent(true);
+            draw_figure(renderer, TARGET_AT, 1.0f + (OUTLINE_START - 1.0f) * t, target,
+                glm::vec4(1.0f, 1.0f, 1.0f, 1.0f - t), BONE_RADIUS * 0.4f);
         }
     }
+    renderer.end();
 
-    // score, combo
+    // text on top
+    const ImU32 white = IM_COL32(255, 255, 255, 255);
+    const ImU32 gold = IM_COL32(255, 210, 60, 255);
+    const ImU32 cyan = IM_COL32(60, 200, 255, 255);
+    const ImU32 red = IM_COL32(255, 70, 70, 255);
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+
+    text_centered(draw, "you", to_screen(PLAYER_AT + LABEL_OFFSET), 28.0f, white);
+    if (note)
+        text_centered(draw, note->pose->name, to_screen(TARGET_AT + LABEL_OFFSET), 28.0f, gold);
+
     const Stats& stats = game.stats();
     draw->AddText(ImGui::GetFont(), 32.0f, ImVec2(20.0f, 20.0f), white, std::format("score {}", stats.score()).c_str());
     if (stats.combo > 1)

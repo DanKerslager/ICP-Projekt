@@ -7,7 +7,6 @@
 
 #include "App.h"
 #include "gl_err_callback.h"
-#include "view/GameView.h"
 
 namespace {
     constexpr int GL_REQUIRED_MAJOR = 4;
@@ -24,6 +23,7 @@ namespace {
 App::~App()
 {
     // while the GL context is alive
+    game_view.reset();
     camera.reset();
     gui.reset();
     if (window)
@@ -43,6 +43,7 @@ void App::init(const std::string& video_source)
     set_vsync(vsync_on);
     gui.emplace(window); // after our GLFW callbacks: it chains to them
     camera.emplace();
+    game_view.emplace();
     pipeline = std::make_unique<Pipeline>(video_source);
     if (!level_path.empty()) {
         game.emplace(load_level(level_path));
@@ -188,7 +189,7 @@ int App::run()
     int frames = 0;
 
     while (!glfwWindowShouldClose(window)) {
-        glClear(GL_COLOR_BUFFER_BIT);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         update_tracking();
         draw();
@@ -234,7 +235,7 @@ void App::draw()
     gui->begin_frame();
     camera->draw();
     if (game)
-        draw_game(*game, player, music.position());
+        game_view->draw(*game, player, music.position());
     if (show_debug)
         draw_debug(player, music.position());
     gui->end_frame();
