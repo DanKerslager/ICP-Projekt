@@ -1,8 +1,10 @@
+#include <algorithm>
 #include <array>
 #include <cfloat>
 #include <cmath>
 #include <format>
 #include <string>
+#include <vector>
 
 #define IMGUI_DEFINE_MATH_OPERATORS // ImVec2 + ImVec2
 #include <imgui.h>
@@ -14,12 +16,13 @@ namespace {
     constexpr double APPROACH = 1.5;      // seconds the outline takes to close in on the target
     constexpr float OUTLINE_START = 2.5f; // outline size at the start, relative to the target
     constexpr float BONE_RADIUS = 0.03f;  // figure height is about 1
+    constexpr float STRIP_SPACING = 1.3f; // menu: distance between the gliding poses
+    constexpr float STRIP_SPEED = 0.5f;   // menu: how fast they glide, per second
 
     // figures stand side by side, the camera looks at them a little from above
     const glm::vec3 PLAYER_AT(-0.6f, 0.0f, 0.0f);
     const glm::vec3 TARGET_AT(0.6f, 0.0f, 0.0f);
     const glm::vec3 LABEL_OFFSET(0.0f, -0.62f, 0.0f);
-    const glm::vec3 EYE(0.0f, 0.5f, 3.2f);
 
     const glm::vec4 WHITE(1.0f, 1.0f, 1.0f, 1.0f);
     const glm::vec4 GREEN(0.3f, 1.0f, 0.47f, 1.0f);
@@ -84,6 +87,54 @@ namespace {
         chain(at(0.06f, -0.08f), Limb::RIGHT_THIGH, Limb::RIGHT_SHIN, 1.0f, 0.2f, 0.2f);
     }
 
+    // Perspective camera looking a little from above at the box center +- half_extent (z = 0 plane),
+    // drawing into a rectangle of the window (pos = top left, window units as in ImGui). Sets the GL viewport.
+    // half_extent.x = 0: the width follows from the height and the rectangle's aspect.
+    // fov = vertical field of view; small = little perspective distortion (for wide rectangles).
+    class Camera {
+    public:
+        Camera(glm::vec2 pos, glm::vec2 size, glm::vec2 half_extent,
+            glm::vec3 center = glm::vec3(0.0f, 0.05f, 0.0f), float fov_degrees = 35.0f)
+            : window_height(ImGui::GetIO().DisplaySize.y), viewport(pos.x, window_height - pos.y - size.y, size.x, size.y)
+        {
+            const float FOV = glm::radians(fov_degrees);
+            float aspect = size.y > 0.0f ? size.x / size.y : 1.0f;
+            float tan_half = std::tan(FOV / 2.0f);
+            float distance = std::max(half_extent.y / tan_half, half_extent.x / (tan_half * aspect));
+            half_width_ = distance * tan_half * aspect;
+            projection = glm::perspective(FOV, aspect, 0.1f, distance * 2.0f);
+            view = glm::lookAt(center + glm::vec3(0.0f, 0.16f * distance, distance), center, glm::vec3(0.0f, 1.0f, 0.0f));
+            set_viewport(viewport);
+        }
+
+        glm::mat4 view_projection() const { return projection * view; }
+        float half_width() const { return half_width_; } // visible at z = 0
+
+        ImVec2 to_screen(glm::vec3 p) const // ImGui coordinates: y goes down
+        {
+            glm::vec3 s = glm::project(p, view, projection, viewport);
+            return ImVec2(s.x, window_height - s.y);
+        }
+
+        void restore_viewport() const // whole window
+        {
+            ImVec2 window = ImGui::GetIO().DisplaySize;
+            set_viewport(glm::vec4(0.0f, 0.0f, window.x, window.y));
+        }
+
+    private:
+        float window_height;
+        glm::vec4 viewport; // window units, y from the bottom (GL)
+        glm::mat4 projection, view;
+        float half_width_ = 0.0f;
+
+        static void set_viewport(glm::vec4 v) // window units -> framebuffer pixels
+        {
+            ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
+            glViewport(int(v.x * scale.x), int(v.y * scale.y), int(v.z * scale.x), int(v.w * scale.y));
+        }
+    };
+
     void text_centered(ImDrawList* draw, const std::string& text, ImVec2 center, float size, ImU32 color)
     {
         ImFont* font = ImGui::GetFont();
@@ -97,38 +148,86 @@ namespace {
     }
 }
 
-void GameView::draw(const Game& game, const BodyPose& player, double time)
+void GameView::draw_scene(const BodyPose& player, const PoseDef* target, float outline)
 {
     ImVec2 window = ImGui::GetIO().DisplaySize;
-    if (window.x <= 0.0f || window.y <= 0.0f) // minimized
-        return;
+    Camera camera({ 0.0f, 0.0f }, { window.x, window.y }, { 1.15f, 1.0f });
 
-    glm::mat4 projection = glm::perspective(glm::radians(35.0f), window.x / window.y, 0.1f, 20.0f);
-    glm::mat4 view = glm::lookAt(EYE, glm::vec3(0.0f, 0.05f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-    auto to_screen = [&](glm::vec3 p) { // ImGui coordinates: y goes down
-        glm::vec3 s = glm::project(p, view, projection, glm::vec4(0.0f, 0.0f, window.x, window.y));
-        return ImVec2(s.x, window.y - s.y);
-    };
-
-    // 3D figures: player green while in the target pose
-    const Note* note = game.current_note();
-    bool in_pose = note && match_pose(*note->pose, player) > 0.0f;
-    renderer.begin(projection * view);
+    // player green while in the target pose
+    bool in_pose = target && match_pose(*target, player) > 0.0f;
+    renderer.begin(camera.view_projection());
     draw_figure(renderer, PLAYER_AT, 1.0f, player_directions(player), in_pose ? GREEN : WHITE, BONE_RADIUS);
-    if (note) {
-        Directions target = target_directions(*note->pose);
-        draw_figure(renderer, TARGET_AT, 1.0f, target, GOLD, BONE_RADIUS);
-
-        // outline closing in on the target: on the figure = now
-        double left = note->time - time; // seconds to the note
-        if (left > 0.0 && left < APPROACH) {
-            float t = static_cast<float>(left / APPROACH); // 1 -> 0
+    if (target) {
+        Directions directions = target_directions(*target);
+        draw_figure(renderer, TARGET_AT, 1.0f, directions, GOLD, BONE_RADIUS);
+        if (outline >= 0.0f) {
             renderer.set_transparent(true);
-            draw_figure(renderer, TARGET_AT, 1.0f + (OUTLINE_START - 1.0f) * t, target,
-                glm::vec4(1.0f, 1.0f, 1.0f, 1.0f - t), BONE_RADIUS * 0.4f);
+            draw_figure(renderer, TARGET_AT, 1.0f + (OUTLINE_START - 1.0f) * outline, directions,
+                glm::vec4(1.0f, 1.0f, 1.0f, 1.0f - outline), BONE_RADIUS * 0.4f);
         }
     }
     renderer.end();
+    camera.restore_viewport();
+
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    text_centered(draw, "you", camera.to_screen(PLAYER_AT + LABEL_OFFSET), 28.0f, IM_COL32(255, 255, 255, 255));
+    if (target)
+        text_centered(draw, target->name, camera.to_screen(TARGET_AT + LABEL_OFFSET), 28.0f, IM_COL32(255, 210, 60, 255));
+}
+
+void GameView::draw_preview(const Level& level, const BodyPose& player, double time)
+{
+    // each pose of the level once, in order of appearance
+    std::vector<const PoseDef*> poses;
+    for (const Note& note : level.notes)
+        if (std::ranges::find(poses, note.pose) == poses.end())
+            poses.push_back(note.pose);
+    ImVec2 window = ImGui::GetIO().DisplaySize;
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    auto matches = [&](const PoseDef* pose) { return match_pose(*pose, player) > 0.0f; };
+
+    // player right of the menu, green while in any of the level's poses
+    {
+        Camera camera({ window.x * 0.45f, window.y * 0.26f }, { window.x * 0.52f, window.y * 0.48f }, { 0.5f, 0.7f });
+        bool in_pose = std::ranges::any_of(poses, matches);
+        renderer.begin(camera.view_projection());
+        draw_figure(renderer, glm::vec3(0.0f), 1.0f, player_directions(player), in_pose ? GREEN : WHITE, BONE_RADIUS);
+        renderer.end();
+        camera.restore_viewport();
+        text_centered(draw, "you", camera.to_screen(LABEL_OFFSET), 28.0f, IM_COL32(255, 255, 255, 255));
+    }
+
+    // the level's poses gliding left to right along the bottom, in a loop; the matched one green
+    if (poses.empty())
+        return;
+    Camera camera({ 0.0f, window.y * 0.74f }, { window.x, window.y * 0.26f }, { 0.0f, 0.72f }, glm::vec3(0.0f, -0.1f, 0.0f), 10.0f);
+    float span = poses.size() * STRIP_SPACING; // one round of all poses
+    float shift = std::fmod(static_cast<float>(time) * STRIP_SPEED, span);
+    float edge = camera.half_width() + STRIP_SPACING; // off screen beyond this
+    std::vector<std::pair<glm::vec3, std::size_t>> placed; // position, pose index
+    for (std::size_t i = 0; i < poses.size(); ++i)
+        for (float x = std::fmod(i * STRIP_SPACING + shift, span) - edge; x < edge; x += span)
+            placed.push_back({ glm::vec3(x, 0.0f, 0.0f), i });
+
+    renderer.begin(camera.view_projection());
+    for (auto [at, i] : placed)
+        draw_figure(renderer, at, 1.0f, target_directions(*poses[i]), matches(poses[i]) ? GREEN : GOLD, BONE_RADIUS);
+    renderer.end();
+    camera.restore_viewport();
+    for (auto [at, i] : placed)
+        text_centered(draw, poses[i]->name, camera.to_screen(at + LABEL_OFFSET), 22.0f,
+            matches(poses[i]) ? IM_COL32(80, 255, 120, 255) : IM_COL32(255, 210, 60, 255));
+}
+
+void GameView::draw(const Game& game, const BodyPose& player, double time, double countdown)
+{
+    ImVec2 window = ImGui::GetIO().DisplaySize;
+
+    // outline closing in on the target: on the figure = note time
+    const Note* note = game.current_note();
+    double left = note ? note->time - time : 0.0; // seconds to the note
+    float outline = left > 0.0 && left < APPROACH ? static_cast<float>(left / APPROACH) : -1.0f;
+    draw_scene(player, note ? note->pose : nullptr, outline);
 
     // text on top
     const ImU32 white = IM_COL32(255, 255, 255, 255);
@@ -137,9 +236,11 @@ void GameView::draw(const Game& game, const BodyPose& player, double time)
     const ImU32 red = IM_COL32(255, 70, 70, 255);
     ImDrawList* draw = ImGui::GetForegroundDrawList();
 
-    text_centered(draw, "you", to_screen(PLAYER_AT + LABEL_OFFSET), 28.0f, white);
-    if (note)
-        text_centered(draw, note->pose->name, to_screen(TARGET_AT + LABEL_OFFSET), 28.0f, gold);
+    // 3, 2, 1, each fading out within its second
+    if (countdown > 0.0) {
+        float alpha = static_cast<float>(countdown - std::floor(countdown));
+        text_centered(draw, std::format("{:.0f}", std::ceil(countdown)), ImVec2(window.x * 0.5f, window.y * 0.2f), 140.0f, with_alpha(white, alpha));
+    }
 
     const Stats& stats = game.stats();
     draw->AddText(ImGui::GetFont(), 32.0f, ImVec2(20.0f, 20.0f), white, std::format("score {}", stats.score()).c_str());
@@ -152,7 +253,7 @@ void GameView::draw(const Game& game, const BodyPose& player, double time)
         ImVec2 middle(window.x * 0.5f, window.y * 0.5f);
         draw->AddRectFilled(ImVec2(0.0f, middle.y - 70.0f), ImVec2(window.x, middle.y + 70.0f), IM_COL32(0, 0, 0, 200));
         text_centered(draw, std::format("score {}   max combo {}", stats.score(), stats.max_combo), middle - ImVec2(0.0f, 25.0f), 44.0f, gold);
-        text_centered(draw, std::format("perfect {}   good {}   miss {}      [R] again", stats.perfect, stats.good, stats.miss),
+        text_centered(draw, std::format("perfect {}   good {}   miss {}      [R] again   [Esc] menu", stats.perfect, stats.good, stats.miss),
             middle + ImVec2(0.0f, 30.0f), 26.0f, white);
     }
     else if (double since = time - stats.last_grade_time; stats.last_grade != Grade::NONE && since < 0.8) {

@@ -26,19 +26,19 @@ public:
 
     explicit Game(Level level);
 
-    const std::string& song() const { return level.song; }
-    void restart() { *this = Game(std::move(level)); } // fresh scoring, same level
+    const Level& level() const { return level_; }
+    const std::string& song() const { return level_.song; }
 
     // One tracking result, in order. time = song time when its frame was captured,
     // so the tracking delay does not count against the player.
     void add_pose(const BodyPose& body, double time);
 
-    const Note* current_note() const { return judged < level.notes.size() ? &level.notes[judged] : nullptr; } // next to judge
-    bool finished() const { return !level.notes.empty() && !current_note(); }
+    const Note* current_note() const { return judged < level_.notes.size() ? &level_.notes[judged] : nullptr; } // next to judge
+    bool finished() const { return !level_.notes.empty() && !current_note(); }
     const Stats& stats() const { return stats_; }
 
 private:
-    Level level;
+    Level level_;
     std::vector<float> best; // best pose match per note so far
     std::size_t judged = 0;  // notes before this index have a grade
     Stats stats_;

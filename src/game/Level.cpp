@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <fstream>
+#include <iostream>
 #include <stdexcept>
 
 #include <nlohmann/json.hpp>
@@ -14,6 +15,7 @@ Level load_level(const std::filesystem::path& path)
     nlohmann::json json = nlohmann::json::parse(file);
 
     Level level;
+    level.title = json.value("title", path.stem().string());
     level.song = json.at("song").get<std::string>();
     level.bpm = json.at("bpm").get<double>();
     level.offset = json.value("offset", 0.0);
@@ -28,4 +30,24 @@ Level load_level(const std::filesystem::path& path)
     }
     std::ranges::sort(level.notes, {}, &Note::time);
     return level;
+}
+
+std::vector<Level> load_levels(const std::filesystem::path& dir)
+{
+    std::vector<std::filesystem::path> paths;
+    for (const auto& entry : std::filesystem::directory_iterator(dir))
+        if (entry.path().extension() == ".json")
+            paths.push_back(entry.path());
+    std::ranges::sort(paths);
+
+    std::vector<Level> levels;
+    for (const auto& path : paths) {
+        try {
+            levels.push_back(load_level(path));
+        }
+        catch (const std::exception& e) {
+            std::cerr << "Skipping level " << path.generic_string() << ": " << e.what() << '\n';
+        }
+    }
+    return levels;
 }

@@ -2,19 +2,19 @@
 
 #include "Game.h"
 
-Game::Game(Level lvl) : level(std::move(lvl)), best(level.notes.size(), 0.0f)
+Game::Game(Level level) : level_(std::move(level)), best(level_.notes.size(), 0.0f)
 {
 }
 
 void Game::add_pose(const BodyPose& body, double time)
 {
     // notes whose window is over
-    while (judged < level.notes.size() && level.notes[judged].time + WINDOW < time)
+    while (judged < level_.notes.size() && level_.notes[judged].time + WINDOW < time)
         judge(judged++, time);
 
     // notes whose window contains this moment (the rest are later)
-    for (std::size_t i = judged; i < level.notes.size() && level.notes[i].time - WINDOW <= time; ++i)
-        best[i] = std::max(best[i], match_pose(*level.notes[i].pose, body));
+    for (std::size_t i = judged; i < level_.notes.size() && level_.notes[i].time - WINDOW <= time; ++i)
+        best[i] = std::max(best[i], match_pose(*level_.notes[i].pose, body));
 }
 
 void Game::judge(std::size_t note, double time)

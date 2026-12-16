@@ -20,8 +20,7 @@ Music::~Music()
 
 void Music::play(const std::string& path)
 {
-    if (sound)
-        ma_sound_uninit(sound.get());
+    stop();
 
     // streamed: a long song is decoded while playing, not loaded into memory first
     sound = std::make_unique<ma_sound>();
@@ -30,6 +29,14 @@ void Music::play(const std::string& path)
         throw std::runtime_error("Can not load song: " + path);
     }
     ma_sound_start(sound.get());
+}
+
+void Music::stop()
+{
+    if (sound) {
+        ma_sound_uninit(sound.get());
+        sound.reset();
+    }
 }
 
 double Music::position() const

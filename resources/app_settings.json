@@ -4,6 +4,5 @@
     "x": 1024,
     "y": 768
   },
-  "vsync": true,
-  "level": "resources/levels/metronome.json"
+  "vsync": true
 }

@@ -11,6 +11,7 @@
 namespace {
     constexpr int GL_REQUIRED_MAJOR = 4;
     constexpr int GL_REQUIRED_MINOR = 6;
+    constexpr double COUNTDOWN = 3.0; // seconds from Play to the song start
 
     // glGetString() may return nullptr
     const char* gl_string(GLenum name)
@@ -45,10 +46,7 @@ void App::init(const std::string& video_source)
     camera.emplace();
     game_view.emplace();
     pipeline = std::make_unique<Pipeline>(video_source);
-    if (!level_path.empty()) {
-        game.emplace(load_level(level_path));
-        start_level();
-    }
+    levels = load_levels("resources/levels");
 }
 
 void App::load_config(const std::filesystem::path& path)
@@ -69,8 +67,6 @@ void App::load_config(const std::filesystem::path& path)
         window_height = settings["default_resolution"]["y"].get<int>();
     if (settings["vsync"].is_boolean())
         vsync_on = settings["vsync"].get<bool>();
-    if (settings["level"].is_string())
-        level_path = settings["level"].get<std::string>();
 
     if (window_width <= 0 || window_height <= 0)
         throw std::runtime_error(std::format("Invalid window size in config: {}x{}", window_width, window_height));
@@ -191,6 +187,7 @@ int App::run()
     while (!glfwWindowShouldClose(window)) {
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+        update_countdown();
         update_tracking();
         draw();
 
@@ -210,10 +207,26 @@ int App::run()
     return EXIT_SUCCESS;
 }
 
-void App::start_level()
+void App::play_level(Level level)
 {
-    game->restart();
-    music.play(game->song());
+    game.emplace(std::move(level));
+    music.stop();
+    song_starts_at = glfwGetTime() + COUNTDOWN;
+}
+
+void App::quit_level()
+{
+    music.stop();
+    game.reset();
+    song_starts_at = 0.0;
+}
+
+void App::update_countdown()
+{
+    if (song_starts_at > 0.0 && glfwGetTime() >= song_starts_at) {
+        music.play(game->song());
+        song_starts_at = 0.0;
+    }
 }
 
 void App::update_tracking()
@@ -234,8 +247,19 @@ void App::draw()
 {
     gui->begin_frame();
     camera->draw();
-    if (game)
-        game_view->draw(*game, player, music.position());
+    if (game) {
+        double countdown = song_starts_at > 0.0 ? song_starts_at - glfwGetTime() : 0.0;
+        game_view->draw(*game, player, music.position(), countdown);
+    }
+    else {
+        if (!levels.empty())
+            game_view->draw_preview(levels[selected_level], player, glfwGetTime());
+        switch (draw_menu(levels, selected_level)) {
+        case MenuAction::PLAY: play_level(levels[selected_level]); break;
+        case MenuAction::QUIT: glfwSetWindowShouldClose(window, GLFW_TRUE); break;
+        default: break;
+        }
+    }
     if (show_debug)
         draw_debug(player, music.position());
     gui->end_frame();
@@ -258,13 +282,18 @@ void App::key_callback(GLFWwindow* window, int key, int /*scancode*/, int action
         return;
 
     switch (key) {
-    case GLFW_KEY_ESCAPE:
-        glfwSetWindowShouldClose(window, GLFW_TRUE);
+    case GLFW_KEY_ESCAPE: { // game -> menu -> quit
+        App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
+        if (app->game)
+            app->quit_level();
+        else
+            glfwSetWindowShouldClose(window, GLFW_TRUE);
         break;
+    }
     case GLFW_KEY_R: {
         App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
         if (app->game)
-            app->start_level();
+            app->play_level(app->game->level());
         break;
     }
     case GLFW_KEY_D: {

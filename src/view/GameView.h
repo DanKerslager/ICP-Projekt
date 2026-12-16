@@ -6,13 +6,22 @@
 // Draws the game: left the player's figure, right the target pose with an outline closing in on it
 // until the note time, both in 3D from spheres and cylinders; score, combo and grades as ImGui text on top.
 // Both figures use the same proportions, only limb directions differ.
-// Needs a GL context; call draw between Gui::begin_frame and Gui::end_frame.
+// Needs a GL context; call the draw functions between Gui::begin_frame and Gui::end_frame.
 class GameView {
 public:
-    void draw(const Game& game, const BodyPose& player, double time);
+    // whole window; countdown = seconds until the song starts, 0 = playing
+    void draw(const Game& game, const BodyPose& player, double time, double countdown);
+
+    // menu tutorial around the menu panel (left): the player's figure on the right,
+    // the level's poses gliding along the bottom; whatever the player matches is green
+    void draw_preview(const Level& level, const BodyPose& player, double time);
 
 private:
     Renderer renderer;
+
+    // game: player and target side by side over the whole window;
+    // target may be null; outline: 1 = far away .. 0 = on the target, < 0 = none
+    void draw_scene(const BodyPose& player, const PoseDef* target, float outline);
 };
 
 // small ImGui window with tracking numbers: matched poses, arm directions, FPS, song time

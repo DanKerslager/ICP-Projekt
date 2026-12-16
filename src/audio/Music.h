@@ -16,6 +16,7 @@ public:
     ~Music();
 
     void play(const std::string& path); // replaces the previous song; throws when the file can not be loaded
+    void stop();
     double position() const;            // seconds from the song start, 0 when no song
     // song time at a recent moment, e.g. when a camera frame was captured
     double position_at(std::chrono::steady_clock::time_point moment) const;

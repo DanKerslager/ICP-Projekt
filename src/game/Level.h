@@ -13,12 +13,14 @@ struct Note {
 
 // One song with its notes. JSON file:
 // {
+//   "title": "Metronome",              // optional: file name without extension
 //   "song": "resources/music/x.wav",
 //   "bpm": 120,
 //   "offset": 0.0,                     // optional: seconds from the song start to beat 0
 //   "notes": [ { "beat": 8, "pose": "T" }, ... ]
 // }
 struct Level {
+    std::string title;
     std::string song;
     double bpm = 120.0;
     double offset = 0.0;
@@ -26,7 +28,11 @@ struct Level {
 
     double beat_at(double time) const { return (time - offset) * bpm / 60.0; }
     double time_at(double beat) const { return offset + beat * 60.0 / bpm; }
+    double length() const { return notes.empty() ? 0.0 : notes.back().time; } // seconds to the last note
 };
 
 // throws on missing file, missing field, or unknown pose name
 Level load_level(const std::filesystem::path& path);
+
+// every *.json in dir, sorted by file name; a broken level is reported to std::cerr and skipped
+std::vector<Level> load_levels(const std::filesystem::path& dir);

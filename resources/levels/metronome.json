@@ -1,4 +1,5 @@
 {
+  "title": "Metronome 120 BPM",
   "song": "resources/music/metronome_120bpm.wav",
   "bpm": 120,
   "offset": 0.0,

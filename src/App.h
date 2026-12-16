@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
@@ -15,6 +16,7 @@
 #include "view/CameraPreview.h"
 #include "view/GameView.h"
 #include "view/Gui.h"
+#include "view/Menu.h"
 
 class App {
 public:
@@ -30,7 +32,6 @@ private:
     int window_width = 800;
     int window_height = 600;
     bool vsync_on = true;
-    std::string level_path; // empty = no level, no music
 
     // runtime state
     GLFWwindow* window = nullptr;
@@ -49,8 +50,11 @@ private:
     std::uint64_t last_result = 0; // id of the newest tracking result used
     BodyPose player;               // from that result
 
-    std::optional<Game> game; // empty = no level
-    Music music;              // its position is the game clock
+    std::vector<Level> levels; // from resources/levels, for the menu
+    int selected_level = 0;
+    std::optional<Game> game;  // empty = in the menu
+    double song_starts_at = 0.0; // glfwGetTime of the end of the countdown; 0 = song started
+    Music music;               // its position is the game clock
 
     void load_config(const std::filesystem::path& path);
     void init_glfw();
@@ -58,7 +62,9 @@ private:
     void init_gl_debug();
     void print_gl_info();
 
-    void start_level();     // (re)starts the song and the scoring
+    void play_level(Level level); // countdown, then the song; by value: restart passes the running game's level
+    void quit_level();            // back to the menu
+    void update_countdown();      // starts the song when the countdown is over
     void update_tracking(); // newest tracking result, if there is one: scoring + camera preview
     void draw();
 
